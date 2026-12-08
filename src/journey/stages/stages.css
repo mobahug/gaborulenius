@@ -58,10 +58,6 @@
   gap: clamp(32px, 4.5vw, 72px);
 }
 
-.film-cue--end .explorer-feature {
-  flex-direction: row-reverse;
-}
-
 .explorer-feature-copy {
   max-width: 28rem;
 }
@@ -390,8 +386,7 @@
 }
 
 @media (max-width: 899.95px) {
-  .explorer-feature,
-  .film-cue--end .explorer-feature {
+  .explorer-feature {
     flex-direction: column;
     align-items: stretch;
     gap: 26px;

@@ -166,8 +166,8 @@ const ExplorerStage = () => {
         <Feature {...maps} />
       </Cue>
       <Space vh={15} />
-      {/* The mokoro: its poler stays clear on the left. */}
-      <Cue at={3.3} id="explorer-precision" align="end">
+      {/* The mokoro, its poler behind the screens. */}
+      <Cue at={3.3} id="explorer-precision">
         <Feature {...precision} />
       </Cue>
       <Space vh={45} narrow={40} />
@@ -176,7 +176,7 @@ const ExplorerStage = () => {
         <Feature {...capture} />
       </Cue>
       <Space vh={15} />
-      <Cue at={5.8} id="explorer-cloud" align="end">
+      <Cue at={5.8} id="explorer-cloud">
         <Feature {...cloud} />
       </Cue>
       <Space vh={15} />
@@ -190,7 +190,7 @@ const ExplorerStage = () => {
         </div>
       </Cue>
       <Space vh={10} />
-      <Cue at={6.95} align="end" hold={70}>
+      <Cue at={6.95} hold={70}>
         <div className="film-copy explorer-details">
           <DetailGroup group={infrastructure} />
         </div>
