@@ -154,15 +154,34 @@ const SCREEN_MARGIN = 100;
  * A held block comes and goes like the question in the pupil (see
  * PortalTitle): it fades in, settling down into place from a little above
  * as it grows to its size; it stays; and it passes the camera, growing a
- * little as it fades. Both take the same time however fast the page is
- * scrolled: the block is shown while the scroll is inside its hold (between
- * `SHOW_FROM` and `SHOW_UNTIL` of it) and fades in or out over `FADE`
- * seconds; past its hold it goes with the page as it fades. It grows less
- * than the question does:
- * a large block that grows much makes the GPU draw it again mid-scroll.
+ * little as it fades. At a reading pace both take the same time: the
+ * block is shown while the scroll is inside its hold (between `SHOW_FROM`
+ * and `SHOW_UNTIL` of it) and fades in or out over `FADE` seconds; past its
+ * hold it goes with the page as it fades. It grows less than the question
+ * does: a large block that grows much makes the GPU draw it again
+ * mid-scroll.
  */
 const SHOW_FROM = 0.03;
 const SHOW_UNTIL = 0.9;
+/**
+ * Scrolled faster than that, a block would be gone before it had come in.
+ * So the scroll itself brings it in: however fast the page moves, a block
+ * is all there between `FULL_FROM` and `FULL_UNTIL` of its hold, and gone
+ * by the hold's end (and, scrolling back, `GONE_BEFORE` ahead of its
+ * start), so the next one never comes in over it. Each beat after the first
+ * is `BEAT_SHIFT` of the hold later in and earlier out. Only scrolling
+ * hurries a block this way — by `CATCH_UP` of its fade for each hold
+ * scrolled, in no less than `QUICK_FADE` seconds — and a jump of more than
+ * `JUMP` of a hold in one frame (a link, a reload) is not scrolling: the
+ * block it lands on still fades in at its own pace.
+ */
+const FULL_FROM = 0.25;
+const FULL_UNTIL = 0.68;
+const GONE_BEFORE = 0.1;
+const BEAT_SHIFT = 0.05;
+const CATCH_UP = 12;
+const QUICK_FADE = 0.12;
+const JUMP = 0.3;
 /** Seconds to fade in or out: a little quicker on touch screens, where a
  * fling passes a block fast. */
 const FADE = 1.2;
@@ -238,6 +257,8 @@ type Block = {
   /** Whether it is to be shown, and since when (ms). */
   shown: boolean;
   since: number;
+  /** How far through its hold the scroll was a frame ago; NaN = not seen. */
+  progress: number;
   /** Last veil written; -1 = none yet. */
   veil: number;
   /** Whether it takes clicks: not while it is out of sight. */
@@ -326,6 +347,7 @@ const FilmSection = ({
           beats: [],
           shown: previous.get(element)?.shown ?? false,
           since: previous.get(element)?.since ?? 0,
+          progress: previous.get(element)?.progress ?? NaN,
           veil: -1,
           touchable: true,
         };
@@ -510,6 +532,16 @@ const FilmSection = ({
           block.since = now;
         }
       }
+      // How much the scroll may hurry the fade in this frame.
+      const scrolled = held ? Math.abs(progress - block.progress) : 0;
+      block.progress = progress;
+      const quick =
+        scrolled < JUMP ? Math.min(dt / QUICK_FADE, scrolled * CATCH_UP) : 0;
+      // All there by FULL_FROM … FULL_UNTIL, gone outside the hold.
+      const ceiling = Math.min(
+        clamp((progress - SHOW_FROM + GONE_BEFORE) / GONE_BEFORE),
+        clamp((1 - progress) / (1 - SHOW_UNTIL)),
+      );
       const count = block.beats.length;
       const beatOpacity = block.beats.map((beat, index) => {
         if (!held) return 1;
@@ -517,6 +549,16 @@ const FilmSection = ({
         if ((now - block.since) / 1000 >= delay) {
           const step = dt / (finePointer ? FADE : FADE_TOUCH);
           beat.level = clamp(beat.level + (block.shown ? step : -step));
+        }
+        const shift = index * BEAT_SHIFT;
+        const floor = Math.min(
+          clamp((progress - SHOW_FROM - shift) / (FULL_FROM - SHOW_FROM)),
+          clamp((SHOW_UNTIL - shift - progress) / (SHOW_UNTIL - FULL_UNTIL)),
+        );
+        if (beat.level < floor) {
+          beat.level = Math.min(floor, beat.level + quick);
+        } else if (beat.level > ceiling) {
+          beat.level = Math.max(ceiling, beat.level - quick);
         }
         beat.rising = block.shown;
         if (block.shown ? beat.level < 1 : beat.level > 0) moving = true;
