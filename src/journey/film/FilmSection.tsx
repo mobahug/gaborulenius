@@ -6,9 +6,9 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { hasFinePointer, isWideLayout, prefersReducedMotion } from "../device";
-import { clamp, easeOutCubic, smoothstep } from "../math";
-import { readViewport, requestSceneFrame } from "../scrollTimeline";
+import { isWideLayout, prefersReducedMotion } from "../device";
+import { clamp, smoothstep } from "../math";
+import { readViewport } from "../scrollTimeline";
 import { useScene } from "../useScene";
 import type { FilmId } from "./films";
 import {
@@ -75,8 +75,8 @@ type CueProps = {
  * A block of real content tied to a moment in the film. It does not scroll
  * past like a credit roll: it waits out of sight, comes in where it stands
  * on the screen the way the question in the pupil does, stays there for
- * `hold` of scrolling while the film goes on behind it, and passes the
- * camera. Its place in the page (the hold) keeps the document order, the
+ * `hold` of scrolling while the film goes on behind it, and fades out
+ * again. Its place in the page (the hold) keeps the document order, the
  * anchor and the scroll distance.
  */
 export const Cue = ({
@@ -151,56 +151,29 @@ const NAV_ROOM = 80;
  * the navigation and a phone's toolbars. Taller blocks scroll instead. */
 const SCREEN_MARGIN = 100;
 /**
- * A held block comes and goes like the question in the pupil (see
- * PortalTitle): it fades in, settling down into place from a little above
- * as it grows to its size; it stays; and it passes the camera, growing a
- * little as it fades. At a reading pace both take the same time: the
- * block is shown while the scroll is inside its hold (between `SHOW_FROM`
- * and `SHOW_UNTIL` of it) and fades in or out over `FADE` seconds; past its
- * hold it goes with the page as it fades. It grows less than the question
- * does: a large block that grows much makes the GPU draw it again
- * mid-scroll.
+ * A held block comes and goes with the scroll alone, the way the panels of
+ * a product page do: how far it has come in is read from the scroll
+ * position, never from a clock. It fades in over `FADE` of scrolling (in
+ * viewport heights), `EDGE` after its hold begins, rising `RISE` px into
+ * place; it stays; and it fades out over as much scrolling, done `EDGE`
+ * before its hold ends, going on up as it does. So it is the same at any
+ * pace, stops where the scroll stops, and scrolling back plays it in
+ * reverse. Two blocks are never there at once: one has gone before its hold
+ * ends, the next begins after its own has begun.
  */
-const SHOW_FROM = 0.03;
-const SHOW_UNTIL = 0.9;
-/**
- * Scrolled faster than that, a block would be gone before it had come in.
- * So the scroll itself brings it in: however fast the page moves, a block
- * is all there between `FULL_FROM` and `FULL_UNTIL` of its hold, and gone
- * by the hold's end (and, scrolling back, `GONE_BEFORE` ahead of its
- * start), so the next one never comes in over it. Each beat after the first
- * is `BEAT_SHIFT` of the hold later in and earlier out. Only scrolling
- * hurries a block this way — by `CATCH_UP` of its fade for each hold
- * scrolled, in no less than `QUICK_FADE` seconds — and a jump of more than
- * `JUMP` of a hold in one frame (a link, a reload) is not scrolling: the
- * block it lands on still fades in at its own pace.
- */
-const FULL_FROM = 0.25;
-const FULL_UNTIL = 0.68;
-const GONE_BEFORE = 0.1;
-const BEAT_SHIFT = 0.05;
-const CATCH_UP = 12;
-const QUICK_FADE = 0.12;
-const JUMP = 0.3;
-/** Seconds to fade in or out: a little quicker on touch screens, where a
- * fling passes a block fast. */
-const FADE = 1.2;
-const FADE_TOUCH = 0.8;
+const EDGE = 0.04;
+const FADE = 0.22;
+const RISE = 24;
 /** Every hold is this much longer than asked (see `.film-hold-space`). */
 const HOLD_SCALE = 1.2;
 const HOLD_SCALE_NARROW = 1.3;
 /**
  * A block may come in beats (elements marked `film-beat`, e.g. a capability's
- * words and then its screens): each beat comes this long (s) after the one
- * before it, and leaves as long before it — the first to come is the last to
- * go.
+ * words and then its screens): each beat comes this much scrolling (in
+ * viewport heights) after the one before it, and leaves as much before it —
+ * the first to come is the last to go.
  */
-const BEAT_STAGGER = 0.32;
-/** A block waits to come in while another one on its way out has come
- * further in than this (its beat's level): by then even its heading, the
- * last of its parts to go (see CASCADE), is all but gone, so two blocks'
- * words never cross. */
-const MAKE_WAY = 0.15;
+const BEAT_SHIFT = 0.06;
 
 /**
  * Within a beat its parts come in one after another, top to bottom — the
@@ -246,19 +219,12 @@ type Block = {
   /** Where it stands on the screen while held (px from the top). */
   pin: number;
   /** What moves: its beats, or the block as a whole; each with how far it
-   * has come in (0–1), whether it is coming or going, and the transform last
-   * written to it. */
+   * has come in (0–1) and the transform last written to it. */
   beats: Array<{
     element: HTMLElement;
     level: number;
-    rising: boolean;
     transform: string;
   }>;
-  /** Whether it is to be shown, and since when (ms). */
-  shown: boolean;
-  since: number;
-  /** How far through its hold the scroll was a frame ago; NaN = not seen. */
-  progress: number;
   /** Last veil written; -1 = none yet. */
   veil: number;
   /** Whether it takes clicks: not while it is out of sight. */
@@ -281,8 +247,9 @@ const offsetWithin = (element: HTMLElement, ancestor: HTMLElement) => {
  * film, with its content blocks in document order (readable, focusable and
  * searchable at any pace). Each block holds still on the screen for its
  * stretch of the scroll while the film plays behind it: it fades in part
- * after part, top to bottom (see CASCADE), settling into place, stays, and
- * passes the camera, and its veil (see film.css) softens the film behind it. A block too tall for the screen
+ * after part, top to bottom (see CASCADE), rising into place, stays, and
+ * fades out the same way, all with the scroll (see FADE), and its veil (see
+ * film.css) softens the film behind it. A block too tall for the screen
  * scrolls with the page instead, fading in and out at the edges. With
  * reduced motion everything simply stays visible, in the page's flow.
  */
@@ -299,7 +266,6 @@ const FilmSection = ({
   const sectionRef = useRef<HTMLElement | null>(null);
   const blocksRef = useRef<Block[]>([]);
   const nearRef = useRef(true);
-  const lastFrameRef = useRef(0);
 
   // Measure and place the blocks whenever layout changes, so the scroll
   // scene never has to read layout.
@@ -345,9 +311,6 @@ const FilmSection = ({
             ? Math.max(NAV_ROOM, Math.round((vh - height) / 2 - 10))
             : 0,
           beats: [],
-          shown: previous.get(element)?.shown ?? false,
-          since: previous.get(element)?.since ?? 0,
-          progress: previous.get(element)?.progress ?? NaN,
           veil: -1,
           touchable: true,
         };
@@ -382,7 +345,6 @@ const FilmSection = ({
           return {
             element: beat,
             level: was?.level ?? 0,
-            rising: was?.rising ?? true,
             transform: "",
           };
         });
@@ -460,31 +422,6 @@ const FilmSection = ({
     // As the eased scroll position sees it, so wheels that scroll in steps
     // still fade smoothly.
     const { smoothY: y, vh } = frame.viewport;
-    const now = performance.now();
-    const dt = Math.min(0.1, (now - (lastFrameRef.current || now)) / 1000);
-    lastFrameRef.current = now;
-    let moving = false;
-    const finePointer = hasFinePointer();
-    // Which held blocks the scroll is inside now — decided for all of them
-    // before any comes in, so a block that starts to leave in this very
-    // frame already counts as leaving.
-    const insideNow = new Map(
-      blocksRef.current.map((block) => {
-        const progress =
-          (y - (frame.top + block.top - block.pin)) / (block.holdPx || 1);
-        return [
-          block,
-          block.holdPx > 0 && progress >= SHOW_FROM && progress <= SHOW_UNTIL,
-        ] as const;
-      }),
-    );
-    // A block on its way out that is still there (see MAKE_WAY).
-    const leavingBlocks = blocksRef.current.filter(
-      (block) =>
-        !block.mark &&
-        !insideNow.get(block) &&
-        block.beats.some((beat) => beat.level > MAKE_WAY),
-    );
     blocksRef.current.forEach((block) => {
       const { element, mark, parts, top, height, holdPx, pin } = block;
       if (mark) return;
@@ -515,66 +452,28 @@ const FilmSection = ({
         element,
         held ? progress : (vh - blockTop) / (vh + height),
       );
-      // Held: shown while the scroll is inside its hold, each beat of it (or
-      // the block as a whole) fading in or out over FADE seconds, one after
-      // another. The beats carry the motion, their parts and the veil the
+      // Held: each beat of it (or the block as a whole) is as far in as the
+      // scroll has come into its hold, and as far out as it is from the
+      // hold's end. The beats carry the motion, their parts and the veil the
       // opacity — never the block itself, which would cut the veil off from
       // the films.
-      if (held) {
-        const inside = insideNow.get(block) ?? false;
-        const waiting =
-          inside &&
-          leavingBlocks.some((other) => other !== block) &&
-          block.beats.every((beat) => beat.level === 0);
-        const show = inside && !waiting;
-        if (show !== block.shown) {
-          block.shown = show;
-          block.since = now;
-        }
-      }
-      // How much the scroll may hurry the fade in this frame.
-      const scrolled = held ? Math.abs(progress - block.progress) : 0;
-      block.progress = progress;
-      const quick =
-        scrolled < JUMP ? Math.min(dt / QUICK_FADE, scrolled * CATCH_UP) : 0;
-      // All there by FULL_FROM … FULL_UNTIL, gone outside the hold.
-      const ceiling = Math.min(
-        clamp((progress - SHOW_FROM + GONE_BEFORE) / GONE_BEFORE),
-        clamp((1 - progress) / (1 - SHOW_UNTIL)),
-      );
-      const count = block.beats.length;
+      const into = (y - (frame.top + top - pin)) / vh;
+      const left = holdPx / vh - into;
       const beatOpacity = block.beats.map((beat, index) => {
         if (!held) return 1;
-        const delay = (block.shown ? index : count - 1 - index) * BEAT_STAGGER;
-        if ((now - block.since) / 1000 >= delay) {
-          const step = dt / (finePointer ? FADE : FADE_TOUCH);
-          beat.level = clamp(beat.level + (block.shown ? step : -step));
-        }
-        const shift = index * BEAT_SHIFT;
-        const floor = Math.min(
-          clamp((progress - SHOW_FROM - shift) / (FULL_FROM - SHOW_FROM)),
-          clamp((SHOW_UNTIL - shift - progress) / (SHOW_UNTIL - FULL_UNTIL)),
-        );
-        if (beat.level < floor) {
-          beat.level = Math.min(floor, beat.level + quick);
-        } else if (beat.level > ceiling) {
-          beat.level = Math.max(ceiling, beat.level - quick);
-        }
-        beat.rising = block.shown;
-        if (block.shown ? beat.level < 1 : beat.level > 0) moving = true;
+        const shift = EDGE + index * BEAT_SHIFT;
+        const coming = clamp((into - shift) / FADE);
+        const going = clamp((left - shift) / FADE);
+        beat.level = Math.min(coming, going);
         const opacity = smoothstep(0, 1, beat.level);
-        // Coming in it settles down into place; going out it passes the
-        // camera.
-        const settled = easeOutCubic(beat.level);
-        const pass = 1 - beat.level;
-        // Only time moves it: once the page has moved past its hold, it goes
-        // with the page as it fades (holding it in place from script would
-        // fight a phone's own scrolling and shake).
+        // It rises into place, and on up as it goes.
+        const rise =
+          going < 1
+            ? -(1 - smoothstep(0, 1, going)) * RISE
+            : (1 - smoothstep(0, 1, coming)) * RISE;
         const transform =
-          opacity > 0
-            ? beat.rising
-              ? `translate3d(0, ${(-(1 - settled) * vh * 0.05).toFixed(1)}px, 0) scale(${(0.94 + 0.06 * settled).toFixed(4)})`
-              : `scale(${(1 + 0.25 * pass * pass).toFixed(4)})`
+          opacity > 0 && rise !== 0
+            ? `translate3d(0, ${rise.toFixed(1)}px, 0)`
             : "";
         if (transform !== beat.transform) {
           beat.transform = transform;
@@ -598,7 +497,10 @@ const FilmSection = ({
       // Out of sight, it must not catch the clicks meant for the block on
       // screen (it may lie over it while it slides in or away).
       const visible = held ? Math.max(...beatOpacity) : veil;
-      if (held) blockState.set(element, { shown: block.shown, visible, pin });
+      if (held) {
+        const shown = into >= EDGE && left >= EDGE;
+        blockState.set(element, { shown, visible, pin });
+      }
       const touchable = visible > 0.05;
       if (touchable !== block.touchable) {
         block.touchable = touchable;
@@ -623,9 +525,6 @@ const FilmSection = ({
         part.element.style.opacity = opacity >= 1 ? "" : String(opacity);
       });
     });
-    // A block still fading keeps the frames coming after the scroll has
-    // stopped.
-    if (moving) requestSceneFrame();
   });
 
   const classes = `film-section film-section--${film}${className ? ` ${className}` : ""}`;
