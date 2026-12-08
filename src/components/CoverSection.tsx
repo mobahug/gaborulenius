@@ -22,6 +22,12 @@ const SKIP_LABELS: Record<string, string> = {
   fi: "Siirry sisältöön",
 };
 
+/** Under the greeting, until the first scroll: the page is scrolled. */
+const SCROLL_LABELS: Record<string, string> = {
+  en: "Scroll",
+  fi: "Vieritä",
+};
+
 const readDocumentLocale = (): string => {
   if (typeof document === "undefined") return "en";
   const value = document.documentElement.dataset.locale;
@@ -191,6 +197,7 @@ const whenIdle = (callback: () => void, timeout: number) => {
 const CoverSection: React.FC = () => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLDivElement>(null);
   const mistRef = useRef<HTMLDivElement>(null);
   const shaftRef = useRef<HTMLDivElement>(null);
   const pollenRef = useRef<HTMLCanvasElement>(null);
@@ -225,6 +232,7 @@ const CoverSection: React.FC = () => {
   }, []);
   const greeting = GREETINGS[locale] ?? GREETINGS.en;
   const skipLabel = SKIP_LABELS[locale] ?? SKIP_LABELS.en;
+  const scrollLabel = SCROLL_LABELS[locale] ?? SCROLL_LABELS.en;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -278,6 +286,10 @@ const CoverSection: React.FC = () => {
         copy.style.transform = `translate3d(${(pointer.x * 10).toFixed(1)}px, ${(pointer.y * 8 - lift * vh * 0.05).toFixed(1)}px, 0) scale(${(1 + 0.3 * walk).toFixed(3)})`;
         copy.style.opacity = (1 - fade).toFixed(3);
       }
+
+      // The hint has done its work once the page moves.
+      const hint = hintRef.current;
+      if (hint) hint.style.opacity = (1 - range(progress, 0, 0.1)).toFixed(3);
 
       const mist = mistRef.current;
       if (mist) {
@@ -513,6 +525,21 @@ const CoverSection: React.FC = () => {
               {greeting} <span id="cover-name">Gábor</span>
             </h1>
           </div>
+          <div ref={hintRef} className="cover-hint" aria-hidden="true">
+            <span className="cover-hint-label">
+              {scrollLabel}
+              <svg viewBox="0 0 24 24" width="20" height="20">
+                <path
+                  d="M6 9l6 6 6-6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+          </div>
           <div className="cover-depth cover-depth--near" aria-hidden="true">
             {LEAVES.map((leaf) => {
               const [width, height] = leaf.size;
@@ -728,6 +755,44 @@ const CoverSection: React.FC = () => {
           color: #f4efdf;
           text-shadow: 0 2px 30px rgba(8, 14, 9, 0.6), 0 1px 2px rgba(8, 14, 9, 0.5);
         }
+        /* Above the bottom of the screen a phone shows with its toolbars
+           out (the scene is as tall as the screen without them). */
+        .cover-hint {
+          position: absolute;
+          /* Over the leaves in front. */
+          z-index: 4;
+          left: 0;
+          right: 0;
+          bottom: 28px;
+          bottom: calc(100lvh - 100svh + 28px);
+          display: flex;
+          justify-content: center;
+          pointer-events: none;
+        }
+        .cover-hint-label {
+          display: inline-flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+          font: 600 0.78rem/1 "Inter", system-ui, sans-serif;
+          letter-spacing: 0.2em;
+          text-indent: 0.2em;
+          text-transform: uppercase;
+          color: rgba(244, 239, 223, 0.86);
+          text-shadow: 0 1px 3px rgba(8, 14, 9, 0.8), 0 1px 14px rgba(8, 14, 9, 0.8);
+          opacity: 0;
+          animation: cover-hint-in 0.9s ease 2.4s forwards;
+        }
+        .cover-hint-label svg {
+          animation: cover-hint-nudge 2.4s ease-in-out 3.3s infinite;
+        }
+        @keyframes cover-hint-in {
+          to { opacity: 1; }
+        }
+        @keyframes cover-hint-nudge {
+          0%, 100% { transform: translateY(0); }
+          50% { transform: translateY(5px); }
+        }
         .cover-skip {
           position: fixed;
           left: 16px;
@@ -754,6 +819,8 @@ const CoverSection: React.FC = () => {
         :root[data-motion="reduced"] .cover-pollen,
         :root[data-motion="reduced"] .cover-layer--leaf { transition: none; }
         :root[data-motion="reduced"] .cover-layer--leaf { animation: none; }
+        :root[data-motion="reduced"] .cover-hint-label { animation: none; opacity: 1; }
+        :root[data-motion="reduced"] .cover-hint-label svg { animation: none; }
       `}</style>
       </div>
     </>
