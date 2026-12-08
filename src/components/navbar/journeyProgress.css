@@ -1,0 +1,30 @@
+/* How far the journey has come, on narrow screens (JourneyProgress.tsx). */
+.journey-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1100;
+  height: 2px;
+  background: rgba(233, 220, 179, 0.18);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.journey-progress.is-visible {
+  opacity: 1;
+}
+
+.journey-progress-fill {
+  position: absolute;
+  inset: 0;
+  background: #d9c89a;
+  box-shadow: 0 0 8px rgba(233, 220, 179, 0.5);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+:root[data-motion="reduced"] .journey-progress {
+  transition: none;
+}

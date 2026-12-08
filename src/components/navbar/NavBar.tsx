@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useActiveNavLink } from "../../hooks/useActiveNavLink";
 import { Soundscape } from "../../journey/audio/soundscape";
+import JourneyProgress from "./JourneyProgress";
 import TopBar from "./TopBar";
 import { useAfterCover } from "./useAfterCover";
 
@@ -14,7 +15,7 @@ type IdleWindow = Window & {
 };
 
 /** The journey's navigation: the bar (bare over the cover), the section
- * rail on wide screens and the menu on narrow ones. */
+ * rail on wide screens, and the menu and a progress line on narrow ones. */
 const NavBar: React.FC = () => {
   // Below ~1024px the rail no longer fits beside the blocks; use the menu.
   const isMobile = useMediaQuery("(max-width: 1023.95px)");
@@ -98,7 +99,9 @@ const NavBar: React.FC = () => {
             : undefined
         }
       />
-      {isMobile ? null : (
+      {isMobile ? (
+        <JourneyProgress visible={afterCover} />
+      ) : (
         <React.Suspense fallback={null}>
           <SectionRail />
         </React.Suspense>
