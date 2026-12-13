@@ -1,0 +1,321 @@
+/* The short portfolio stays light to print. On screen, take the palette
+   from the trail in the first few minutes of sunlight. */
+@media screen {
+  body.read,
+  body:has(.reader) {
+    --pine: #203d2c;
+    --gold: #8d441a;
+    --ink: #32271b;
+    --rule: #5d351941;
+    --white: #ffefd2;
+    --paper: #f0c992;
+    background:
+      radial-gradient(ellipse at 86% 32%, #ba541e23, transparent 50%),
+      linear-gradient(117deg, #f6daaa 14%, #f0c993 55%, #f5d6a5);
+    background-attachment: fixed;
+    isolation: isolate;
+  }
+  .read:before,
+  .read:after {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    pointer-events: none;
+    width: min(440px, 29vw);
+    height: min(610px, 63vh);
+    background: #68361b;
+    opacity: 0.085;
+  }
+  .read:before {
+    left: -11vw;
+    bottom: -12vh;
+    transform: rotate(22deg);
+    mask: url(/scene/fern-near.webp) no-repeat center/contain;
+  }
+  .read:after {
+    right: -8vw;
+    bottom: 2vh;
+    transform: rotate(-21deg) scaleX(-1);
+    mask: url(/scene/palm-high.webp) no-repeat center/contain;
+  }
+  .read .masthead {
+    --gold: #ffd995;
+    background: #11271fe8;
+    backdrop-filter: blur(16px);
+    color: var(--white);
+    border-bottom-color: #ffd69b39;
+  }
+  .read .mode {
+    color: var(--white);
+    border-color: #ffe7b890;
+  }
+  .read .mode:hover {
+    color: #212f22;
+    background: #ffe4ad;
+    border-color: transparent;
+  }
+  .reader {
+    padding-top: 0;
+    width: min(1050px, 84%);
+    --gold: #883b1b;
+    font-size: clamp(16px, 1.15vw, 19px);
+  }
+  .reader-cover {
+    position: relative;
+    isolation: isolate;
+    padding: clamp(132px, 16vh, 220px) 0 clamp(58px, 8vh, 116px);
+    color: #fff1d2;
+    --gold: #ffc676;
+    --pine: #fff0cd;
+    --rule: #f8dfaf80;
+  }
+  .reader-cover:before {
+    content: "";
+    position: absolute;
+    inset: 0 calc((100% - 100vw) / 2);
+    z-index: -1;
+    background:
+      linear-gradient(
+        90deg,
+        #0d241dd9 0%,
+        #15271bea 25%,
+        #202416a3 53%,
+        #483a1512 80%
+      ),
+      linear-gradient(0deg, #2414059e 1%, #3e2e0a07 60%, #ffb54633),
+      url(/scene/trail.webp) 50% 37% / cover no-repeat;
+  }
+  .reader-cover:after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    right: calc((100% - 100vw) / 2);
+    bottom: 1%;
+    width: clamp(180px, 20vw, 390px);
+    height: 78%;
+    filter: saturate(0.89) brightness(0.93);
+    background: url(/scene/macaw.webp) no-repeat right center/contain;
+  }
+  .reader-cover .portrait {
+    border: 2px solid #f5d297c4;
+    box-shadow: 0 6px 45px #2516085c;
+    width: clamp(90px, 9vw, 142px);
+    height: auto;
+    flex: none;
+  }
+  .reader-cover > p {
+    max-width: 38em;
+    width: 72%;
+    font-size: 1.04em;
+  }
+  .reader .reader-cover .print {
+    color: var(--white);
+    position: absolute;
+    bottom: clamp(50px, 8vh, 106px);
+    right: 13%;
+    border: 1px solid #ffe6b582;
+    text-decoration: none;
+    min-height: 44px;
+    background: #0b211bbb;
+    border-radius: 44px;
+    padding: 0 20px;
+    backdrop-filter: blur(8px);
+  }
+  .reader-bio {
+    gap: clamp(22px, 2.4vw, 36px);
+    margin-bottom: 26px;
+  }
+  .reader-bio .eyebrow {
+    margin-bottom: 8px;
+  }
+  .reader-bio div > p:last-child {
+    margin-top: 7px;
+  }
+  .reader .reader-cover .text-link:hover {
+    color: #ffc079;
+  }
+  .reader .reader-cover .email a {
+    border-color: #ffce8985;
+  }
+  .reader .reader-cover .email button:hover {
+    background: #ffdf962f;
+  }
+  .reader section {
+    padding-top: clamp(36px, 4.2vw, 65px);
+  }
+  .reader section:first-of-type {
+    margin-top: 0;
+    border-top: 0;
+  }
+  .reader .facts {
+    line-height: 1.45;
+  }
+  .reader .facts li:before {
+    background: #a85724;
+  }
+  .reader .stack li {
+    background: #ffdeb56b;
+    border-color: #7c482a56;
+  }
+  .reader h2 {
+    color: #243a29;
+  }
+  .reader h2:before {
+    content: "";
+    display: inline-block;
+    width: 0.58em;
+    height: 0.58em;
+    margin: 0 0.29em 0 0;
+    background: #9a4f20;
+    clip-path: polygon(
+      50% 0,
+      56% 39%,
+      83% 17%,
+      61% 44%,
+      100% 50%,
+      61% 56%,
+      83% 83%,
+      56% 61%,
+      50% 100%,
+      44% 61%,
+      17% 83%,
+      39% 56%,
+      0 50%,
+      39% 44%,
+      17% 17%,
+      44% 39%
+    );
+  }
+  .reader #contact .email button:hover {
+    background: #db9c61;
+    color: var(--ink);
+  }
+  .reader footer {
+    border-top: 1px solid var(--rule);
+    padding-top: 1.75em;
+  }
+  dialog:not([data-view="menu"]) {
+    --ink: #2a2519;
+    --paper: #f5d9ad;
+    --pine: #1e402e;
+    --rule: #64411e44;
+    background: linear-gradient(
+      125deg,
+      #fbe3bb 0%,
+      var(--paper) 52%,
+      #efc892 100%
+    );
+  }
+}
+@media screen and (min-width: 925px) {
+  .reader #about {
+    display: grid;
+    grid-template-columns: 1.85fr 1fr;
+    gap: 0 6.5%;
+  }
+  .reader #about h2 {
+    grid-column: 1/-1;
+  }
+  .reader #about .facts {
+    grid-row: 2/4;
+    grid-column: 2;
+    align-self: start;
+    border-block: 0;
+    border-left: 1px solid var(--rule);
+    padding: 4px 0 4px 30px;
+    margin: 0;
+  }
+  .reader #about .facts li + li {
+    margin-top: 1.1em;
+  }
+  .reader #about .text-link {
+    justify-self: start;
+  }
+  .reader-project p,
+  .reader #experience > p {
+    max-width: 46em;
+  }
+  .reader #skills {
+    display: grid;
+    grid-template-columns: 26% auto;
+    align-items: baseline;
+  }
+  .reader #skills h2 {
+    grid-column: 1/-1;
+  }
+  .reader #skills h3.subheading {
+    margin: 0;
+    padding: 16px 0;
+  }
+  .reader #skills .stack {
+    margin: 0;
+  }
+  .reader #skills button {
+    margin-top: 20px;
+    justify-self: start;
+  }
+}
+@media screen and (max-width: 1100px) {
+  .reader .reader-cover .print {
+    right: 7%;
+  }
+}
+@media screen and (max-width: 910px) {
+  .reader .reader-cover .print {
+    display: none;
+  }
+  .reader-cover > p {
+    width: 84%;
+  }
+}
+@media screen and (max-width: 600px) {
+  .reader {
+    width: 86%;
+  }
+  .reader-cover {
+    padding: 107px 0 34px;
+  }
+  .reader-cover:before {
+    background:
+      linear-gradient(
+        180deg,
+        #100e0242 0%,
+        #16241591 37%,
+        #102117f7 77%,
+        #101e11
+      ),
+      linear-gradient(90deg, #152615aa, transparent),
+      url(/scene/trail.webp) 54% top/cover no-repeat;
+  }
+  .reader-cover:after {
+    width: 104px;
+    top: 89px;
+    bottom: auto;
+    height: 133px;
+  }
+  .reader-cover > p {
+    width: auto;
+    font-size: 1em;
+  }
+  .reader .reader-bio {
+    margin-bottom: 16px;
+  }
+  .reader .reader-bio .portrait {
+    width: 78px;
+    margin-bottom: 20px;
+  }
+  .reader .reader-bio div > p:last-child {
+    margin-top: 6px;
+    line-height: 1.4;
+  }
+  .reader h1 {
+    font-size: 14vw;
+  }
+  .reader #home > section {
+    padding-top: 32px;
+  }
+  .reader #home > section h2 {
+    font-size: clamp(34px, 10.7vw, 50px);
+  }
+}

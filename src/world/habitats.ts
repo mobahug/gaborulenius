@@ -1,0 +1,143 @@
+import { type PerspectiveCamera, Scene, type WebGLRenderer } from "three";
+import type { Frame } from "../scene/timeline";
+import type { Environment } from "./core";
+import type { Resources } from "./resources";
+import { ceiling, dive } from "./sea";
+import { marineLife } from "./fauna";
+import { medusae } from "./jelly";
+import { caustics } from "./caustics";
+import { bubbles } from "./bubbles";
+import { motes } from "./drift";
+import { bakeReefLight, swimmerShadows } from "./reef-light";
+import { reef } from "./reef";
+import { birds } from "./birds";
+import { seabirds } from "./fliers";
+import { swifts } from "./swifts";
+import { hangingGarden } from "./hanging";
+import { forest } from "./jungle";
+import { cascades } from "./falls";
+import { pool } from "./pool";
+import { bridge } from "./bridge";
+import { sky } from "./sky";
+import { shadows } from "./sun";
+import { walk } from "./route";
+import { landscape } from "./terrain";
+import { yieldThread } from "./loading";
+
+interface Context {
+  env: Environment;
+  renderer: WebGLRenderer;
+  camera: PerspectiveCamera;
+}
+
+export interface Habitat {
+  // Upload buffers and link shaders while assets are in flight.
+  scene: Scene;
+  shore?: Scene;
+  assets: Promise<unknown>;
+  update: (frame: Frame) => Scene;
+}
+
+export async function ocean(
+  { env, camera, renderer }: Context,
+  res: Resources,
+): Promise<Habitat> {
+  const scene = new Scene();
+  const focus = caustics(renderer, env);
+  ceiling(scene, env);
+  await yieldThread();
+  const habitat = reef(scene, env, res, camera);
+  await yieldThread();
+  const bodyShadows = swimmerShadows(renderer, env, scene);
+  const fauna = marineLife(scene, res, env, camera, habitat.avoid);
+  await yieldThread();
+  const jelly = medusae(scene, camera);
+  const air = bubbles(scene, camera);
+  motes(scene, env, true);
+  return {
+    scene,
+    assets: Promise.all([res.ready, habitat.attach()]).then(async () => {
+      await yieldThread();
+      if (!renderer.getContext().isContextLost())
+        bakeReefLight(renderer, env, habitat.shade);
+    }),
+    update(f) {
+      dive(camera, f, env);
+      if (env.dark.value < 0.998) focus();
+      habitat.draw(f);
+      const outlet = fauna(f);
+      bodyShadows(camera.position);
+      jelly(f);
+      air(f, env.screen.value.x, env.screen.value.y, outlet);
+      return scene;
+    },
+  };
+}
+
+export async function islands(
+  { env, camera, renderer }: Context,
+  res: Resources,
+): Promise<Habitat> {
+  const sunMap = shadows(renderer, env);
+  const surface = pool(env, renderer, res);
+  async function build(dusk: boolean) {
+    const scene = new Scene();
+    const flyers = dusk ? seabirds(scene, env) : birds(scene, env, res, camera);
+    const garden = hangingGarden(env, res, dusk);
+    await yieldThread();
+    const stones = await landscape(scene, env, res, camera, dusk, garden);
+    const falls = dusk ? undefined : cascades(scene, env, res);
+    const skimmers = dusk
+      ? undefined
+      : swifts(scene, env, camera, surface.ripple);
+    const ropes = dusk ? undefined : bridge(scene, env, res, garden);
+    await yieldThread();
+    const trees = forest(scene, env, res, camera, dusk, garden);
+    let growth: (() => void) | undefined;
+    let light: () => void;
+    sky(scene, env, res, dusk);
+    motes(scene, env, false);
+    return {
+      scene,
+      attach() {
+        growth = garden.install(scene, camera);
+        light = sunMap(scene, dusk);
+      },
+      update(f: Frame) {
+        walk(camera, f, env);
+        ropes?.(-camera.position.z);
+        falls?.(-camera.position.z);
+        stones();
+        trees(f);
+        growth?.();
+        flyers(f);
+        skimmers?.(f);
+        light();
+        surface.draw(scene, camera, f);
+        return scene;
+      },
+    };
+  }
+  const trail = await build(false);
+  // Include water in the first shader compile even when it is hidden
+  // behind the introductory stretch of the trail.
+  trail.scene.add(surface.water);
+  await yieldThread();
+  const beach = await build(true);
+  return {
+    scene: trail.scene,
+    shore: beach.scene,
+    assets: res.ready.then(async () => {
+      await yieldThread();
+      if (renderer.getContext().isContextLost()) return;
+      trail.attach();
+      await yieldThread();
+      if (renderer.getContext().isContextLost()) return;
+      beach.attach();
+      await yieldThread();
+      if (!renderer.getContext().isContextLost())
+        surface.prepare(trail.scene, beach.scene);
+    }),
+    update: (f) => (f.p < 4 ? trail : beach).update(f),
+  };
+}

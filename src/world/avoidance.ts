@@ -1,0 +1,185 @@
+import type { Instances } from "./instances";
+import { type Object3D, type Ray, Vector3 } from "three";
+import { clamp, smooth } from "../lib/math";
+
+// Line segments with rounded ends approximate the hulls and long pectoral
+// fins. Transform them once per frame, even when a whole shoal is nearby.
+interface Hull {
+  body: Object3D;
+  localA: Vector3;
+  localB: Vector3;
+  girth: number;
+  start: Vector3;
+  axis: Vector3;
+  length: number;
+  radius: number;
+}
+export class Swimmers {
+  private hulls: Hull[] = [];
+  private offset = new Vector3();
+
+  add(body: Object3D, length: number, radius: number, flippers = false) {
+    const segment = (localA: Vector3, localB: Vector3, girth: number) => {
+      this.hulls.push({
+        body,
+        localA,
+        localB,
+        girth,
+        start: new Vector3(),
+        axis: new Vector3(),
+        length: 0,
+        radius: 0,
+      });
+    };
+    const extent = 0.5 * length - 0.68 * radius;
+    const rise = flippers ? 0.42 : 0;
+    segment(new Vector3(0, 0, -extent), new Vector3(0, rise, extent), radius);
+    if (flippers)
+      for (const side of [-1, 1]) {
+        segment(
+          new Vector3(side, -0.4, 2.1),
+          new Vector3(side * 3.93, -1.78, 1.26),
+          0.844,
+        );
+      }
+  }
+
+  update() {
+    for (const h of this.hulls) {
+      const m = h.body;
+      if (!m.visible) continue;
+      h.start
+        .copy(h.localA)
+        .multiply(m.scale)
+        .applyQuaternion(m.quaternion)
+        .add(m.position);
+      h.axis
+        .subVectors(h.localB, h.localA)
+        .multiply(m.scale)
+        .applyQuaternion(m.quaternion);
+      h.length = h.axis.length();
+      h.axis.normalize();
+      h.radius = m.scale.x * h.girth;
+    }
+  }
+
+  // Reuse the hulls for picking. A narrow angular allowance makes a fin
+  // a reachable target on a phone. Only the nearest visible animal responds.
+  pick(ray: Ray) {
+    const end = new Vector3(),
+      nearest = new Vector3();
+    let hit: Object3D | undefined;
+    let distance = Infinity;
+    for (const h of this.hulls) {
+      if (!h.body.visible) continue;
+      end.copy(h.start).addScaledVector(h.axis, h.length);
+      const gap = ray.distanceSqToSegment(h.start, end, nearest);
+      const range = nearest.distanceTo(ray.origin);
+      if (
+        range <= 0 ||
+        range >= distance ||
+        gap > (h.radius + range * 0.012) ** 2
+      )
+        continue;
+      hit = h.body;
+      distance = range;
+    }
+    return hit;
+  }
+
+  // First predict where each fish is heading and give it room to turn.
+  // On a rapid scroll, a whale can travel several metres between frames.
+  // Project any overlaps out of the hull and turn the fish along its edge.
+  steer(point: Vector3, direction: Vector3, size: number, impulse?: Vector3) {
+    let urgency = 0;
+    const delta = this.offset;
+    for (const h of this.hulls) {
+      if (!h.body.visible) continue;
+      const margin = h.radius + size * 0.535;
+      const reach = impulse ? margin + 0.58 + size * 1.78 : margin;
+      delta.subVectors(point, h.start);
+      if (delta.lengthSq() > (reach + h.length) ** 2) continue;
+      delta.addScaledVector(h.axis, -clamp(h.axis.dot(delta), 0, h.length));
+      const d2 = delta.lengthSq();
+      if (d2 >= reach * reach) continue;
+      const d = Math.sqrt(d2);
+      if (d < 0.00001) delta.set(0, 1, 0);
+      else delta.divideScalar(d);
+      const closing = direction.dot(delta);
+      if (impulse) {
+        const pressure = 1 - smooth(margin * 0.68, reach, d);
+        urgency = Math.max(urgency, pressure);
+        impulse.addScaledVector(delta, pressure * (4.68 - 2.16 * closing));
+        if (closing < -0.94) impulse.y += pressure * 2.83;
+      } else {
+        point.addScaledVector(delta, margin - d);
+        if (closing < 0)
+          direction.addScaledVector(delta, 0.215 - closing).normalize();
+      }
+    }
+    return urgency;
+  }
+}
+
+// Index the fixed rock volumes by two-metre cells. Each fish only has
+// to consider the nearby part of the reef as it passes the shelf.
+export type AvoidTerrain = (pos: Vector3, force: Vector3, size: number) => void;
+export function reefObstacles(rocks: Instances[]): AvoidTerrain {
+  type Obstacle = {
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+    h: number;
+    l: number;
+  };
+  const cells = new Map<number, Obstacle[]>();
+  const p = new Vector3(),
+    r = new Vector3(),
+    n = new Vector3();
+  const key = (x: number, z: number) =>
+    Math.floor(x * 0.5) + Math.floor(z * 0.5) * 256;
+  for (const rock of rocks)
+    for (const m of rock.transforms) {
+      p.setFromMatrixPosition(m);
+      r.setFromMatrixScale(m);
+      if (Math.abs(p.x) > 10.74 || p.z < -26) continue;
+      const o = {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        w: r.x * 1.14 + 0.09,
+        h: r.y * 1.09 + 0.29,
+        l: r.z * 1.15 + 0.09,
+      };
+      const radius = Math.max(o.w, o.l) + 1.4;
+      for (
+        let i = Math.floor((p.x - radius) * 0.5);
+        i <= Math.floor((p.x + radius) * 0.5);
+        i++
+      )
+        for (
+          let j = Math.floor((p.z - radius) * 0.5);
+          j <= Math.floor((p.z + radius) * 0.5);
+          j++
+        ) {
+          const k = i + j * 256;
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k)!.push(o);
+        }
+    }
+  return (pos, force, size) => {
+    if (pos.z < -24.4) return;
+    const list = cells.get(key(pos.x, pos.z));
+    if (!list) return;
+    for (const o of list) {
+      n.set(
+        (pos.x - o.x) / (o.w + size),
+        (pos.y - o.y) / (o.h + size),
+        (pos.z - o.z) / (o.l + size),
+      );
+      const d = n.lengthSq();
+      if (d < 1.6) force.addScaledVector(n, Math.min(5.1, 3.8 * (1.6 - d)));
+    }
+  };
+}

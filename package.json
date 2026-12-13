@@ -1,0 +1,38 @@
+{
+  "name": "gaborulenius-new",
+  "private": true,
+  "version": "1.0.0",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "pretest": "npm run build",
+    "test": "playwright test",
+    "test:unit": "playwright test --config tests/unit --workers=1",
+    "format": "prettier --write src tests tools vite.config.ts playwright.config.ts index.html",
+    "media": "npm run build && node tools/media.mjs",
+    "knip": "knip",
+    "format:check": "prettier --check src tests tools vite.config.ts playwright.config.ts index.html",
+    "check": "npm run format:check && npm run knip && npm test"
+  },
+  "dependencies": {
+    "@fontsource-variable/cormorant-garamond": "^5.2.0",
+    "@fontsource-variable/dm-sans": "^5.2.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@types/node": "^22.20.4",
+    "@types/three": "^0.187.0",
+    "knip": "^6.56.0",
+    "prettier": "^3.5.3",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.7"
+  },
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  }
+}

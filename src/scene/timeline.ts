@@ -1,0 +1,92 @@
+import { scenes } from "../content/chapters";
+import { clamp, smooth } from "../lib/math";
+// Footfalls and eye motion share the same stride even when travelling back.
+export const footfalls = (p: number) => 25.617 * p + 0.22;
+type Effect =
+  | "drop"
+  | "bubbles"
+  | "frog"
+  | "bird"
+  | "takeoff"
+  | "dolphin"
+  | "whale"
+  | "calf";
+export type PlayEffect = (kind: Effect, pan: number) => void;
+export interface Frame {
+  sound?: PlayEffect;
+  p: number; // chapter units; an integer places a stop at its reading position
+  time: number;
+  pointerX: number;
+  pointerY: number;
+  activity: number;
+  cursor?: boolean;
+  press?: number;
+  pressTime?: number;
+  speed?: number;
+  wetPress?: boolean;
+  hitX?: number;
+  hitY?: number;
+  yaw?: number;
+  pitch?: number;
+  still: boolean;
+}
+
+// Scroll forward to submerge and come back up on the return to shore.
+export const immersion = (p: number) =>
+  smooth(2.26, 2.77, p) * (1 - smooth(5.3, 5.75, p));
+// Match surfaceLevel in world/waterline.ts. Record this at press time so
+// the two scenes agree on the hit even if a wave or scroll passes the tap.
+export function underWater(
+  p: number,
+  time: number,
+  aspect: number,
+  x: number,
+  y: number,
+) {
+  const water = immersion(p);
+  if (water === 0 || water === 1) return water === 1;
+  const u = x * aspect * 0.5;
+  const crest =
+    0.026 * Math.sin(7.7 * u + 1.58 * time) +
+    0.014 * Math.sin(14.1 * u - 1.86 * time + 0.74) +
+    0.006 * Math.sin(29 * u + 0.54 * Math.sin(12.4 * u) - 2.8 * time) +
+    0.0032 * Math.sin(52.4 * u + 3.1 * time) +
+    0.0014 * Math.sin(85.7 * u - 2.8 * time + 1.16 * Math.sin(u * 17 + time));
+  return 0.5 - 0.5 * y < water * 1.24 - 0.12 + crest;
+}
+// Only used for reduced-capability browsers and as a placeholder during load.
+export function crossing(p: number) {
+  const a = clamp(Math.floor(p), 0, scenes.length - 2);
+  return {
+    a,
+    b: a + 1,
+    amount:
+      a === 2
+        ? immersion(p)
+        : a === 5
+          ? 1 - immersion(p)
+          : smooth(a + 0.33, a + 0.67, p),
+  };
+}
+
+export function progress(scroll: number, stops: number[]) {
+  if (scroll <= 0) return 0;
+  const after = stops.findIndex((v) => v > scroll);
+  if (after === -1) return stops.length - 1;
+  return (
+    after - 1 + (scroll - stops[after - 1]) / (stops[after] - stops[after - 1])
+  );
+}
+export function opacity(chapter: number, p: number) {
+  const distance = Math.abs(chapter - p);
+  const gap = Math.floor(p);
+  // Give the bridge, the waterline and the whale approach a clear field.
+  if (gap === 0)
+    return 1 - smooth(chapter === 0 ? 0.14 : 0.18, 0.352, distance);
+  if (gap === 1 && chapter === 2) return 1 - smooth(0.132, 0.297, distance);
+  if (gap === 4 && chapter === 5) return 1 - smooth(0.141, 0.286, distance);
+  if (gap === 4 && chapter === 4) return 1 - smooth(0.118, 0.231, distance);
+  if (gap === 3 && chapter === 3) return 1 - smooth(0.137, 0.268, distance);
+  if (gap === 2 || gap === 5) return 1 - smooth(0.122, 0.293, distance);
+  return 1 - smooth(0.2, 0.37, distance);
+}

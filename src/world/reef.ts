@@ -1,0 +1,65 @@
+import type { PerspectiveCamera, Scene } from "three";
+import { sliceWork, yieldThread } from "./loading";
+import type { Resources } from "./resources";
+import type { Environment } from "./core";
+import type { Frame } from "../scene/timeline";
+import { reefObstacles, type AvoidTerrain } from "./avoidance";
+import { coral } from "./fan";
+import { bands } from "./waterline";
+import { seabed } from "./seabed";
+import { shelf } from "./shelf";
+import { colonies } from "./colonies";
+
+export function reef(
+  scene: Scene,
+  env: Environment,
+  res: Resources,
+  eye: PerspectiveCamera,
+) {
+  const bed = seabed(scene, env, res, eye);
+  const fan = coral(scene, eye, env);
+  const shade = [bed.debris];
+  const solids: ((visible: boolean, height: number) => void)[] = [];
+  const plants: typeof solids = [];
+  let steer: AvoidTerrain | undefined;
+  const models = res.shapes(["boulder", "colonies"]),
+    dome = res.specimen("brain");
+
+  async function attach() {
+    // Coral placement depends on the sampled rock surfaces alone. Start
+    // as soon as the scans arrive, while the marine rigs are downloading.
+    const [[rock, corals], brain] = await Promise.all([models, dome]);
+    await yieldThread();
+    const outcrops = shelf(rock, bed.rock);
+    const stones = outcrops.map(({ batch }) => batch);
+    steer = reefObstacles(stones);
+    for (const { batch, distant } of outcrops) {
+      shade.push(batch);
+      solids.push(
+        batch.passage(scene, eye, { distant, changeAt: 4.71, movement: 0.028 }),
+      );
+    }
+    await yieldThread();
+    const groups = await colonies(stones, corals, brain, env);
+    const pause = sliceWork();
+    for (const { batch, ...options } of groups) {
+      await pause();
+      shade.push(batch);
+      plants.push(batch.passage(scene, eye, { ...options, movement: 0.124 }));
+    }
+  }
+  const avoid: AvoidTerrain = (point, force, size) =>
+    steer?.(point, force, size);
+  return {
+    attach,
+    shade,
+    avoid,
+    draw(f: Frame) {
+      fan(f, env.screen.value.y);
+      bed.draw(f.p);
+      const { wetEnd } = bands(f.p);
+      solids.forEach((move) => move(f.p < 4.58, wetEnd));
+      plants.forEach((move) => move(f.p < 4.13, wetEnd));
+    },
+  };
+}

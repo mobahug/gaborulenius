@@ -1,0 +1,104 @@
+import { coverFragment } from "./detail";
+import { DoubleSide, FrontSide, ShaderMaterial } from "three";
+import { commonGLSL, heightGLSL, type Environment } from "./core";
+import { placeGLSL } from "./instances";
+import { seaLighting } from "./sea";
+
+type Species = "colony" | "fan" | "sponge" | "grass" | "anemone";
+
+export function coralMaterial(env: Environment, kind: Species) {
+  return new ShaderMaterial({
+    name: kind,
+    uniforms: env,
+    defines: { [kind.toUpperCase()]: 1 },
+    side: kind === "colony" ? FrontSide : DoubleSide,
+    vertexColors: kind === "colony" || kind === "fan",
+    vertexShader:
+      commonGLSL +
+      placeGLSL +
+      `
+    varying vec3 vW,vN,vShade,local;
+    varying float cavity;
+    varying vec2 coord;
+    void main(){
+      vec4 v=worldPoint(position);
+      vShade=tint();local=position;coord=uv;
+      cavity=1.;
+      #ifdef COLONY
+        cavity=color.r;
+      #endif
+      #ifdef FAN
+        vShade*=color;
+        v.x+=.035*position.y*position.y*sin(seconds*.869+v.x*1.929+v.z*.67);
+        v.z+=.038*position.y*sin(seconds*.52+v.x);
+      #endif
+      #if defined(GRASS)||defined(ANEMONE)
+        float flow=sin(seconds*1.26+v.x*3.1+v.z*1.59);
+        v.x+=.129*position.y*position.y*flow;
+        v.z+=.048*position.y*sin(seconds*.516+v.y*2.);
+      #endif
+      vW=v.xyz;vN=worldNormal(normal);
+      gl_Position=projectionMatrix*viewMatrix*v;
+    }
+  `,
+    fragmentShader:
+      coverFragment +
+      commonGLSL +
+      heightGLSL +
+      seaLighting +
+      `
+    varying vec3 vW,vN,vShade,local;
+    varying float cavity;
+    varying vec2 coord;
+    void main(){
+      cover();
+      vec3 n=normalize(vN);
+      #ifndef COLONY
+        if(!gl_FrontFacing)n=-n;
+      #endif
+      vec2 st=vW.xz+vW.y*vec2(.714,-.66);
+      float fine=noise(st*126.);
+      float coarse=noise(st*18.4);
+      vec3 pigment=vShade*(.718+.409*fine+.136*coarse);
+      float shine=.123;
+      float shade=.947;
+      #ifdef COLONY
+        // Cavity comes from the specimen. Warm, translucent tips fade
+        // towards the deeper pigment in the sheltered part of a colony.
+        float tips=smoothstep(.454,1.083,local.y+.35*(coarse-.5)+.185*(n.y-.36));
+        float buds=smoothstep(.664,.972,fine);
+        float micro=.45*noise(st*65.)+.223*fine+.296*coarse;
+        float patchiness=fbm(st*6.37);
+        vec3 base=mix(pigment*.62,pigment*1.047,cavity);
+        base*=vec3(1.,.839,.847)+vec3(.091,.33,.298)*patchiness;
+        base*=.69+.553*micro+.177*buds;
+        pigment=mix(base,vec3(1.11,1.04,.836),tips*(.15+.457*cavity));
+        pigment+=vec3(.34,.32,.196)*buds*(.42+.58*tips);
+        shade=(.57+.56*cavity)*(.88+.138*local.y+.19*sat(n.y));
+        n=heightNormal(vW,n,.013*micro+.0025*buds);
+      #elif defined(FAN)
+        pigment*=.713+.392*local.y;
+        pigment+=vec3(.243,.187,.134)*smoothstep(.668,.945,fine);
+      #elif defined(SPONGE)
+        float channels=pow(.5+.5*cos(coord.x*44.+2.34*noise(local.xz*2.61)),2.);
+        float mouth=smoothstep(.555,.681,coord.y);
+        float pore=smoothstep(.635,.922,fine*.686+noise(st*66.)*.471);
+        float grain=.31*channels+.395*fine+.2*coarse-.21*pore;
+        pigment*=.414+.67*grain+.31*local.y;
+        pigment*=1.-.94*mouth;
+        pigment+=vec3(.663,.548,.371)*smoothstep(.957,1.032,local.y)*.482;
+        shade=.81+.18*local.y;
+        n=heightNormal(vW,n,.018*grain);
+      #elif defined(ANEMONE)
+        pigment*=.317+.837*local.y;
+        pigment+=vec3(.76,.564,.341)*smoothstep(.683,1.,local.y);
+        shine=.234;
+      #else
+        pigment*=.241+.876*local.y;
+        pigment+=vec3(.141,.143,.093)*smoothstep(.4,.99,local.y);
+      #endif
+      gl_FragColor=vec4(litWater(pigment,vW,n,shine,shade),1.);
+    }
+  `,
+  });
+}

@@ -1,0 +1,95 @@
+# Gábor Ulenius
+
+[Open the portfolio](https://mobahug.github.io/gaborulenius_new/) · [Play the journey](https://mobahug.github.io/gaborulenius_new/?tour) · [Quick read](https://mobahug.github.io/gaborulenius_new/?read)
+
+A bilingual portfolio that follows a trail from the rainforest to the sea. The main view uses native scrolling, Three.js and Web Audio. Artwork, models, fonts and portfolio content are served locally. The only embedded video is the Hive Helsinki reference in the timeline. It loads from YouTube on request. The journey itself runs without video, API keys or a backend.
+
+## Run locally
+
+Use Node.js 22.12+ from the 22.x series or Node.js 24+ with npm.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local address printed by Vite. Add a path from the table to choose a starting view.
+
+| Path | View |
+| --- | --- |
+| `/` | Manual journey in English |
+| `/?lang=fi` | Finnish journey |
+| `/?tour` | 90-second guided journey, initially silent |
+| `/?read` | Compact reading and printing view |
+| `/?lang=fi&read` | Finnish reading view |
+| `/#explorer-details` | The Explorer and its 12 screenshots |
+| `/#neural-method` | Neural Decompiler research method |
+| `/#timeline` | Full work and education history |
+| `/#work` | Work projects |
+| `/#tools` | Complete skills list |
+
+The seven section anchors are `#home`, `#about`, `#explorer`, `#neural`, `#experience`, `#skills` and `#contact`. The `#projects` shortcut lands on The Explorer.
+
+## Controls
+
+- Scroll or swipe in either direction. Left and right arrows or Page Up and Page Down move one section. The bottom arrow advances and returns to the start at the shore.
+- Move the pointer to look around. Drag sideways to turn further, then release to ease back. On touchscreens a horizontal drag looks around, a vertical swipe scrolls and a pinch zooms.
+- Approach the two conures on the bridge or tap one to set the pair in flight. Hover over the other birds and tap the frog. Brush across the pool to leave ripples or tap to splash.
+- Underwater, run a finger or the pointer near a school to part it. Tap to release bubbles, get the turtle to bank or catch the attention of a dolphin or humpback. Watch the bubbles rise from the responding animal. The calf and adult make different calls when sound is enabled. Wildlife also moves and reacts between scrolls.
+- Choose **Play journey** in the bottom controls or the chapter menu to continue from the current view. At the shore it restarts. The pause button, Escape, scrolling or touching the scene returns control to the visitor.
+- **Sound off** starts the generated stereo soundscape. The browser suspends audio when the page is hidden. There is no microphone access or audio service.
+- Click the chapter counter or the mobile menu to open the route. Expand the **+** beside a section to jump to a specific project feature, article or timeline. **Pause motion** freezes animation. The site also respects reduced motion. **Quick read** skips the Three.js renderer and includes a printable summary.
+- In the gallery, swipe, click the controls or press left and right. Escape dismisses a dialog.
+
+## Verify and build
+
+| Command | What it does |
+| --- | --- |
+| `npm run test:unit` | Runs content, route, rig, camera, timing, water and performance logic tests without a browser |
+| `npm run typecheck` | Checks the application, build configuration and tests |
+| `npm run knip` | Reports unused files, dependencies and exports |
+| `npm run format` | Formats source, tests, media script, HTML and configuration |
+| `npm run build` | Type-checks and writes a production site to `dist/` |
+| `npm test` | Rebuilds and runs unit and Playwright browser tests |
+| `npm run check` | Checks formatting, runs Knip and runs the full test suite including the production build |
+| `npm run preview` | Serves the current production build locally |
+
+Playwright serves the build on port 4183 and uses installed Google Chrome by default. For Playwright's browser, use `npx playwright install chromium` and `PLAYWRIGHT_CHANNEL=chromium npm run check`. In CI the bundled Chromium is selected automatically.
+
+Browser tests exercise native scrolling, touch and pointer gestures, real WebGL draw calls and lighting on the upper and lower surfaces of swimmers, lost contexts, delayed and broken assets, audio playback through a silent sink, language changes, accessible controls and the twelve-screen gallery. Tests intercept the optional Hive player so no real video request is made.
+
+After visual changes, run `npm run media` to capture a social card and desktop and portrait fallback scenes from the actual renderer. Then run `npm run build` again to include them. The captures in `public/` and the small opening previews in `src/styles/cover/` are included so routine builds do not need a browser.
+
+## Publish
+
+[Publish portfolio](.github/workflows/pages.yml) runs on pushes to `main` and can also be started in GitHub Actions. It installs the locked dependencies on Node 24, checks formatting, runs Knip and the unit suite, then type-checks and builds the site. Only the `dist/` artifact goes to GitHub Pages. Run `npm run check` locally for the extra browser coverage before pushing.
+
+Asset paths are relative so the same build can live under a project path. Before publishing elsewhere, set `SITE_URL` in [src/content/seo.ts](src/content/seo.ts) to the public address with a trailing slash. It currently targets `https://mobahug.github.io/gaborulenius_new/`. Vite generates the canonical links, social metadata, structured data, sitemap and robots file during the build.
+
+## Edit the experience
+
+| Files | Responsibility |
+| --- | --- |
+| `src/content/` | English and Finnish copy, projects, links, skills, history and metadata |
+| `src/main.ts`, `src/app/` | Page startup, deep links, dialogs, gallery interactions, clipboard and document metadata |
+| `src/ui/` | Shared components, project and career views, main journey, reading page and section menu |
+| `src/styles/` | Responsive layouts, dialogs and print styles |
+| `src/scene/` | Scroll and gesture input, animation timing, camera smoothing, chapter visibility and the guided tour |
+| `src/world/index.ts`, `habitats.ts`, `core.ts`, `mesh.ts`, `instances.ts`, `detail.ts`, `resources.ts`, `resolution.ts` | Three.js renderer, resources, procedural meshes and view-dependent instance batches |
+| `src/world/route.ts`, `terrain.ts`, `bridge.ts` | Walking path, climb and descent, stone steps, cliffs and suspended timber bridge |
+| `src/world/jungle.ts`, `plants.ts`, `groundcover.ts`, `hanging.ts`, `leaf-fall.ts`, `flowers.ts`, `wood.ts` | Forest, vines, undergrowth, flowers, palms and weathered timber |
+| `src/world/sun.ts`, `shadow-map.ts`, `sky.ts`, `lens.ts` | Static and moving shadows, atmosphere, sunset and final lens effects |
+| `src/world/birds.ts`, `conures.ts`, `flight-feathers.ts`, `swifts.ts`, `butterflies.ts`, `fliers.ts`, `observe.ts` | Jungle wildlife, flying insects, seabirds, gaze and tap reactions |
+| `src/world/falls.ts`, `pool.ts`, `waterline.ts`, `spray.ts`, `bubbles.ts` | Cascades, mirrored water, ripples, the two crossings and droplets on the lens |
+| `src/world/sea.ts`, `underwater.ts`, `caustics.ts`, `reef.ts`, `reef-light.ts`, `seabed.ts`, `colonies.ts`, `coral.ts`, `fan.ts`, `drift.ts` | Dive, underwater lighting, corals, sand and drifting particles |
+| `src/world/animal-material.ts`, `fauna.ts`, `rig.ts`, `dolphins.ts`, `pod-route.ts`, `manta.ts`, `jelly.ts` | Wildlife shading, skeletal movement and swimming paths |
+| `src/world/school.ts`, `shoal.ts`, `fish-motion.ts`, `avoidance.ts` | School behaviour, instanced rendering, steering and collision avoidance |
+| `src/audio/` | Synthesized birds, insects, footsteps, rope creaks, waterfall, bubbles, whale calls and surf |
+
+Camera progress runs from 0 to 6. Integers are the seven reading positions. The animation clock keeps the forest and marine life active between scrolls. A separate audio clock follows the same position, including the stride of the walk and the depth of the dive. The path travels through real 3D geometry. The waterfall crests stay attached to their ledges while the water accelerates downward. As the eye crosses the surface, the renderer draws the visible parts of both worlds and combines them at a shared moving waterline.
+
+The forest caches shadows for fixed objects in world space. A second depth map follows the flapping wings, leaves and other moving objects every frame. The ocean likewise separates the static reef from the passing swimmers. Level-of-detail changes use a distance band and complementary coverage on the two meshes. Keep both versions aligned to the same origin when replacing a model.
+
+The initial view paints with the matching captured scene. The renderer prioritizes the requested habitat, even for an underwater deep link, and prepares the other habitat in the background. It keeps the visible canvas stable and adjusts the resolution of the offscreen geometry and lighting passes when frame times rise. Text and controls stay at native resolution. When a phone’s browser bars slide, the camera follows the visible area and waits for the bars to settle before resizing the GPU buffers. If WebGL 2 is unavailable or the context is lost, the page uses the captured views. Without JavaScript, an English reading view remains available. The optional sound loads on first use and is synthesized with Web Audio.
+
+See [asset sources and Blender instructions](docs/assets.md) for the models, materials and prior portfolio content and [artwork prompts](docs/artwork.md) for the original illustrations and textures.
