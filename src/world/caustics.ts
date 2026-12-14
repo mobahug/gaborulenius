@@ -66,10 +66,13 @@ export function caustics(renderer: WebGLRenderer, env: Environment) {
   sheet.frustumCulled = false;
   sheet.material.forceSinglePass = true;
   area.add(sheet);
-  return () => {
-    const previous = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    renderer.render(area, view);
-    renderer.setRenderTarget(previous);
+  return {
+    scene: area,
+    draw() {
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.render(area, view);
+      renderer.setRenderTarget(previous);
+    },
   };
 }

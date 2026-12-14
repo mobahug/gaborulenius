@@ -15,7 +15,7 @@ The website serves its optimized GLB models locally from `public/models`. The so
 | `sardine.glb` | [Mint sardine](https://mint.gg/free-3d-models/sardine-fish) | 1,840 and 292 triangles. A second colour treatment adds blue and gold fusiliers. |
 | `butterflyfish.glb` | [Mint longnose butterflyfish](https://mint.gg/free-3d-models/longnose-butterflyfish) | 2,640 triangles. Small groups among the coral heads. |
 | `idol.glb` | [Mint Moorish idol](https://mint.gg/free-3d-models/moorish-idol) | 2,920 triangles. Reef fish with a long dorsal fin. |
-| `parrotfish.glb` | [Mint parrotfish](https://mint.gg/free-3d-models/parrotfish) | 3,180 triangles. Small groups along the reef. |
+| `parrotfish.glb` | [Mint parrotfish](https://mint.gg/free-3d-models/parrotfish) | 3,180 triangles. Small groups along the reef and two individuals feeding in the sandy channel. |
 | `turtle.glb` | [Grab3D sea turtle](https://grab3d.com/models/animals/sea-turtle/) | 26,798 triangles. Twelve-bone Blender rig, two pulls and a glide over eight seconds. |
 | `macaw.glb` | [Grab3D parrot](https://grab3d.com/models/animals/parrot/) | 22,331 triangles. Model placed on a branch with independent head motion. |
 | `conure.glb` | [Mint sun conure](https://mint.gg/free-3d-models/sun-conure-parrot) | 9,340 triangles. Separate wings, primary and secondary feathers are generated at runtime. |
@@ -25,14 +25,26 @@ The website serves its optimized GLB models locally from `public/models`. The so
 | `dolphin.glb` | [Mint bottlenose dolphin](https://mint.gg/free-3d-models/bottlenose-dolphin) | 19,230 triangles. The Blender rig straightens the resting pose, then drives a stroke and glide with ten bones. The pod follows curved paths at individual speeds. |
 | `brain.glb` | [Mint brain coral](https://mint.gg/free-3d-models/brain-coral) | 3,890 and 536 triangles. Instanced colonies along the reef channel. |
 
-The manta ray, dragonflies, swifts, seabirds, sea fans, jellyfish and other procedural geometry are created in [the Three.js world](../src/world) at runtime. The morpho butterflies have separate upper and lower surfaces on four curved wings, a segmented body, eyes, legs and antennae.
+The manta ray, remora, water lilies, fruit fly, dragonflies, swifts, seabirds, sea fans, jellyfish and other procedural geometry are created in [the Three.js world](../src/world) at runtime. The morpho butterflies have separate upper and lower surfaces on four curved wings, a segmented body, eyes, legs and antennae.
 
 ### Behaviour and appearance references
 
 - [Whale irises](https://baleinesendirect.org/en/un-regard-sur-liris/) and [dolphin pupil anatomy](https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.20529) informed the [eye shader](../src/world/eyes.ts). Each species uses its own eye positions in the resting model. The same transform that moves the head moves the eyes. Light reflections follow the viewer and surface. The insects use [compound eyes](../src/world/insect.ts).
 - [Bird blinking](https://pubmed.ncbi.nlm.nih.gov/38067009/) informed the sweep of the third eyelid during head turns. The [blue morpho reference](https://ask.ifas.ufl.edu/publication/IN1101) shows the different wing surfaces.
-- [Manta anatomy](https://mantawatch.com/site/education-zone/appearance/) informed the paired head fins. The [clownfish](https://www.montereybayaquarium.org/visit/exhibits/ocean-in-motion/nestle-and-peek-like-a-clownfish) move between open water and a host anemone.
+- The [clownfish](https://www.montereybayaquarium.org/visit/exhibits/ocean-in-motion/nestle-and-peek-like-a-clownfish) move between open water and a host anemone.
 - The jellyfish stroke includes a smaller [push on refill](https://pubmed.ncbi.nlm.nih.gov/24101461/). A tap produces a single travelling wash of blue inspired by [the helmet jelly](https://www.montereybayaquarium.org/visit/exhibits/into-the-deep/the-midwater).
+
+### Wildlife in motion
+
+The studies and field guides below informed the animation. Visit lengths, animal sizes and camera distances are artistic choices for this route.
+
+- **Butterflies.** A resting morpho can fold the blue upper wings out of sight and spread them again to bask. [Florida Museum](https://www.floridamuseum.ufl.edu/exhibits/blog/snapping-photos-of-blue-morphos/) and the [Natural History Museum](https://www.nhm.ac.uk/discover/spotlight-blue-morpho.html) show both views. The [wingbeats and glides](https://camille-le-roy.github.io/MorphoEdit/pdfs/Le%20Roy%20et%20al.%202021%20Adaptive%20evolution%20of%20flight%20in%20Morpho%20butterflies.pdf#page=2) give way to a [pause on a moving leaf](../src/world/butterfly-visit.ts). A flower can also be a perch. Morphos often [feed on fruit](https://www.amnh.org/exhibitions/butterflies/butterfly-behavior).
+- **Birds.** The hummingbirds revisit a [sequence of flowers](https://pmc.ncbi.nlm.nih.gov/articles/PMC8979907/) and vary the time spent feeding. [Rapid head turns and periods of steady gaze in lovebirds](https://pubmed.ncbi.nlm.nih.gov/26107413/) inspired the timing of the perched parrots.
+- **Dart frog.** The frog [tracks a passing fly](../src/world/foraging.ts) and briefly taps a hind toe. [Parrish and Fischer](https://onlinelibrary.wiley.com/doi/full/10.1111/eth.13465) measured more tapping during feeding and found that the surface under the frog mattered.
+- **Lagoon.** The split blades, toothed edges and white flowers of the [water lilies](../src/world/water-lilies.ts) follow [Kew’s description of Nymphaea ampla](https://powo.science.kew.org/taxon/urn%3Alsid%3Aipni.org%3Anames%3A605494-1/general-information). Some [dragonflies](https://australian.museum/learn/species-identification/ask-an-expert/what-do-dragonflies-and-damselflies-look-like/) return to a favourite perch and rest with wings outstretched. Two do this in the lagoon. The others patrol the water.
+- **Parrotfish.** The [two fish over the sand](../src/world/grazers.ts) angle their beaks toward the tops of algae-covered rocks, take a few bites and swim a circuit. The movement draws on [Wainwright and Price’s description of grazing on rocky surfaces](https://fishlab.ucdavis.edu/wp-content/uploads/sites/397/2018/06/WainwrightPrice2018.pdf).
+- **Dolphins and turtles.** The calf eases its tail stroke alongside the adult, inspired by [echelon swimming](https://besjournals.onlinelibrary.wiley.com/doi/10.1111/j.1365-2435.2007.01353.x). The turtle draws on studies of [green turtle strokes](https://www.nature.com/articles/s41598-022-21459-y) and [steering with the rear flippers](https://pmc.ncbi.nlm.nih.gov/articles/PMC13168891/).
+- **Manta.** [NOAA’s identification photographs](https://flowergarden.noaa.gov/science/mantacatalog.html) and the [Hawaiʻi field guide](https://dar.hawaii.gov/learn-explore/species/sharks-and-rays/giant-oceanic-manta-ray/) informed the markings, forward mouth and paired head fins. The [wing motion](../src/world/ray-wings.ts) scales the measured [fin excursion and glide](https://www.mdpi.com/2226-4310/3/3/20) to the disc width. The small striped fish on the underside is a [remora](https://research.mantatrust.org/msci-drapella-2016). Its [adhesive disc](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sharksucker/) stays against the skin as its tail moves.
 
 ## Editable wildlife rigs
 

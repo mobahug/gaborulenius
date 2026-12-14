@@ -3,6 +3,8 @@ import {
   AnimationMixer,
   Box3,
   PerspectiveCamera,
+  Quaternion,
+  type ShaderMaterial,
   Raycaster,
   Scene,
   Vector3,
@@ -188,4 +190,49 @@ test("reduced motion and a tap elsewhere do not start a leap", async () => {
   step(1.47);
   expect(animal.position.distanceTo(origin)).toBeLessThan(0.001);
   expect(calls.includes("hop")).toBe(false);
+});
+
+test("the frog looks toward the visitor without rolling its head", async () => {
+  const { f, animal, step, camera } = await byBridge(1.6);
+  const target = animal.position.clone().project(camera);
+  f.cursor = true;
+  f.pointerX = target.x;
+  f.pointerY = -target.y;
+  for (let i = 1; i <= 38; i++) step(i / 60);
+  const orientation = animal
+    .getObjectByName("Head")!
+    .getWorldQuaternion(new Quaternion());
+  orientation.premultiply(animal.quaternion.clone().invert());
+  const forward = new Vector3(0, 1, 0).applyQuaternion(orientation);
+  const ear = new Vector3(1, 0, 0).applyQuaternion(orientation);
+  expect(forward.x).toBeLessThan(-0.14);
+  expect(Math.abs(ear.y)).toBeLessThan(0.035);
+});
+test("the frog taps a hind toe in bouts near prey, never in mid leap", async () => {
+  const { f, animal, scene, step, tap } = await byBridge(1.6);
+  const mesh = animal.getObjectByProperty("isSkinnedMesh", true) as SkinnedMesh;
+  const fly = scene.getObjectByName("Fruit fly");
+  expect(fly).toBeDefined();
+  const toes = (mesh.material as ShaderMaterial).uniforms.toeLift.value;
+  let peaks = 0,
+    raised = false;
+  for (let i = 1; i < 720; i++) {
+    step(i / 60);
+    if (toes.length() > 0.12) {
+      if (!raised) peaks++;
+      expect(fly!.visible).toBe(true);
+      expect(fly!.position.distanceTo(animal.position)).toBeLessThan(0.3);
+      raised = true;
+    } else if (toes.length() < 0.05) raised = false;
+  }
+  expect(peaks).toBeGreaterThanOrEqual(4);
+  expect(peaks).toBeLessThan(32);
+  tap(12);
+  for (let i = 1; i < 430; i++) {
+    step(12 + i / 60);
+    if (i > 10) expect(toes.length()).toBe(0);
+  }
+  f.still = true;
+  step(20);
+  expect(toes.length()).toBe(0);
 });

@@ -1,4 +1,57 @@
-import { test, expect } from "./fixtures";
+import { test, expect, at } from "./fixtures";
+
+test("the scene keeps its shading until the popup covers it, including on a quick dismissal", async ({
+  page,
+}) => {
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/#explorer");
+    await at(page, "explorer");
+    const coverage = await page.evaluate(async () => {
+      const dialog = document.querySelector("dialog")!;
+      const button = document.querySelector<HTMLButtonElement>(
+        ".actions [data-open=explorer-details]",
+      )!;
+      const visibility = (selector: string) => {
+        const style = getComputedStyle(document.querySelector(selector)!);
+        return style.visibility === "visible" ? Number(style.opacity) : 0;
+      };
+      const shade = () => Math.min(visibility(".tint"), visibility(".edges"));
+      const initial = shade();
+      button.click();
+      let minimum = shade();
+      let overlap = 0;
+      while (dialog.open) {
+        const panel = visibility("dialog");
+        const veil = Number(getComputedStyle(dialog, "::backdrop").opacity);
+        if (veil < 0.6 && panel < 0.7) minimum = Math.min(minimum, shade());
+        overlap = Math.max(overlap, Math.min(visibility("#main"), panel));
+        if (panel >= (innerWidth > 800 ? 1 : 0.4)) break;
+        await new Promise(requestAnimationFrame);
+      }
+      dialog.close();
+      return { initial, minimum, overlap, restored: shade() };
+    });
+    expect(coverage.initial).toEqual(1);
+    expect(coverage.minimum).toEqual(coverage.initial);
+    expect(coverage.restored).toEqual(coverage.initial);
+    expect(coverage.overlap).toBeLessThan(0.25);
+  }
+});
+
+test("reduced motion also skips the popup backdrop animation", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#story");
+  const popup = page.getByRole("dialog");
+  await expect(popup).toBeVisible();
+  expect(
+    await popup.evaluate(
+      (el) => getComputedStyle(el, "::backdrop").animationName,
+    ),
+  ).toBe("none");
+});
 test("the project overview starts at its title and gallery links open the right photograph", async ({
   page,
 }) => {

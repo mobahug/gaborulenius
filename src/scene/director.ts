@@ -230,7 +230,7 @@ export function direct(
       const inert = a < 0.03;
       if (inert !== chapters[i].inert) chapters[i].inert = inert;
     }
-    tint.style.opacity = String(alpha);
+    tint.style.setProperty("--chapter-opacity", String(alpha));
     meter.style.transform = `scaleX(${(p + 1) / chapters.length})`;
   }
   function stills(p: number) {
@@ -383,8 +383,10 @@ export function direct(
         return;
       }
       if (staticArt) return;
+      // Completing the other habitat doesn't require a second draw of
+      // the already visible one in the same animation frame.
       engine ??= world;
-      paint(true);
+      if (stage.hidden) paint(true);
       wake();
     }
     await Promise.all([

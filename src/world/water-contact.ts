@@ -23,7 +23,7 @@ type Stroke = (
 
 // Match the red channel of the two repeating wave textures in wake().
 // Sampling CPU data here avoids a synchronous GPU read for each mouse move.
-function surfaceHeight(env: Environment) {
+export function surfaceHeight(env: Environment) {
   const { data, width: n } = env.swell.value.image;
   const sample = (x: number, y: number) =>
     data![(mod(y, n) * n + mod(x, n)) * 4];

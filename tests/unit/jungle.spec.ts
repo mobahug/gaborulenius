@@ -275,6 +275,71 @@ test("all six feet of a resting morpho reach the orchid surface", () => {
   expect(total).toBe(30);
 });
 
+test("one blue butterfly rests on the opening leaf, visits its orchid and returns to the moving leaf", () => {
+  const { scene, env, camera, move, trees } = canopy();
+  const roost = trees.sites!.roosts[0];
+  const wings = scene.getObjectByName("Morpho wings") as InstancedMesh;
+  const pose = new Matrix4(),
+    flap = new Color(),
+    foot = new Vector3(),
+    prior = new Vector3();
+  const bloom = trees.sites!.perches[0];
+  for (const aspect of [390 / 844, 1.67]) {
+    camera.aspect = aspect;
+    let id = -1,
+      atLeaf = 0,
+      atBloom = 0,
+      returned = false,
+      step = 0,
+      open = false,
+      shut = false;
+    for (let i = 0; i < 720; i++) {
+      const time = i / 30;
+      const frame = {
+        p: 0,
+        time,
+        still: false,
+        activity: 0,
+        pointerX: 0,
+        pointerY: 0,
+      };
+      env.seconds.value = time;
+      walk(camera, frame, env);
+      move(frame);
+      const leaf = roost.follow(env);
+      for (let j = 0; j < wings.count; j++) {
+        if (id >= 0 && j !== id) continue;
+        wings.getMatrixAt(j, pose);
+        foot.set(0, 0, -0.069).applyMatrix4(pose);
+        wings.getColorAt(j, flap);
+        if (foot.distanceTo(leaf) < 0.002) {
+          if (id < 0) {
+            const projected = foot.clone().project(camera);
+            expect(
+              Math.max(Math.abs(projected.x), Math.abs(projected.y)),
+            ).toBeLessThan(0.91);
+            expect(flap.b).toBe(0);
+          }
+          id = j;
+          if (atBloom > 90) returned = true;
+          atLeaf++;
+          if (flap.r < 0.41) open = true;
+          if (flap.r > 1.23) shut = true;
+        }
+        if (j !== id) continue;
+        if (foot.distanceTo(bloom) < 0.002) atBloom++;
+        if (prior.lengthSq()) step = Math.max(step, prior.distanceTo(foot));
+        prior.copy(foot);
+        break;
+      }
+    }
+    prior.setScalar(0);
+    expect(atLeaf).toBeGreaterThan(123);
+    expect(returned && open && shut).toBe(true);
+    expect(step).toBeLessThan(0.096);
+  }
+});
+
 test("nearby feeding blooms stay at full detail as the visitor approaches", () => {
   const { camera, trees, env, scene } = canopy();
   camera.aspect = 1.6;
@@ -445,6 +510,86 @@ test("the first feeding pair stays in portrait view, takes flight on a tap and r
   expect(calls).toBe(1);
   expect(clearance).toBeGreaterThan(0.31);
   expect(sips).toBeGreaterThan(35);
+});
+
+test("hummingbirds vary probe counts and feeding intervals between circuits", () => {
+  const { scene, env, camera, move, trees } = canopy();
+  const bird = scene.getObjectByName("Hummingbird")!;
+  const flowers = trees.sites!.nectar[0];
+  const tip = new Vector3();
+  const visits: { flower: number; first: number; end: number; sips: number }[] =
+    [];
+  let previous = -1;
+  camera.aspect = 1.6;
+  for (let i = 0; i < 36 * 60; i++) {
+    const time = i / 60;
+    const frame = {
+      p: 0,
+      time,
+      still: false,
+      activity: 0,
+      pointerX: 0,
+      pointerY: 0,
+    };
+    walk(camera, frame, env);
+    move(frame);
+    bird.localToWorld(tip.set(-0.00078, 0.44441, 0.5));
+    const at = flowers.findIndex((p) => tip.distanceTo(p) < 0.008);
+    if (at >= 0) {
+      const current = visits.at(-1);
+      if (!current || current.flower !== at)
+        visits.push({ flower: at, first: time, end: time, sips: 1 });
+      else {
+        current.end = time;
+        if (previous < 0) current.sips++;
+      }
+    }
+    previous = at;
+  }
+  const whole = visits.slice(1, -1);
+  expect(whole.length).toBeGreaterThan(7);
+  expect(new Set(whole.map((v) => v.sips)).size).toBeGreaterThan(1);
+  const dwell = whole.map((v) => v.end - v.first);
+  expect(Math.max(...dwell) - Math.min(...dwell)).toBeGreaterThan(0.41);
+});
+
+test("perched birds alternate short glances with steady holds", () => {
+  const { scene, env, camera, move } = canopy();
+  for (const [name, p] of [
+    ["Macaw", 0],
+    ["Toucan", 1],
+  ] as const) {
+    const material = (
+      scene.getObjectByName(name) as Mesh<BufferGeometry, ShaderMaterial>
+    ).material;
+    let last = 0,
+      held = 0,
+      turns = 0,
+      maximum = 0;
+    for (let i = 0; i < 60 * 10; i++) {
+      const frame = {
+        p,
+        time: i / 60,
+        still: false,
+        activity: 0,
+        pointerX: 0,
+        pointerY: 0,
+      };
+      walk(camera, frame, env);
+      move(frame);
+      const yaw = material.uniforms.gaze.value.x;
+      const delta = Math.abs(yaw - last);
+      if (i) {
+        maximum = Math.max(maximum, delta);
+        if (delta < 0.0005) held++;
+        if (delta > 0.013) turns++;
+      }
+      last = yaw;
+    }
+    expect(held).toBeGreaterThan(285);
+    expect(turns).toBeGreaterThan(10);
+    expect(maximum).toBeLessThan(0.145);
+  }
 });
 
 test("the retracting phone toolbar does not rebuild the perches every frame", () => {

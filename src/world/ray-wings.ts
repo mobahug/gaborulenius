@@ -38,13 +38,17 @@ export function rayWings(body: Object3D, swimmers: Swimmers) {
         ribs[0].set(x, y, 0);
         for (let i = 1; i <= count; i++) {
           const s = i * step;
-          const wave = phase - 2.37 * s + 0.074 * side;
-          const flex = smooth(-0.04, 0.531, s);
+          const wave = phase - 2.41 * s + 0.059 * side;
+          // At cruising speed the animal coasts at the top of the
+          // stroke. A stronger beat through a turn shortens this glide.
+          const coast = 0.498 - 0.237 * power;
+          const bend =
+            wave + coast * Math.cos(wave) - 0.036 * Math.sin(2 * wave);
+          const flex = smooth(-0.037, 0.476, s);
           const angle =
             flex *
-            ((0.95 + 0.14 * power) * Math.sin(wave) +
-              0.317 * Math.sin(wave - 0.86) +
-              0.179 -
+            ((0.968 + 0.162 * power) * Math.sin(bend) +
+              0.141 -
               steer * side * 0.163);
           const mid = (angle + ribs[i - 1].z) / 2;
           x += Math.cos(mid) * step;
@@ -55,7 +59,7 @@ export function rayWings(body: Object3D, swimmers: Swimmers) {
         // the disc. Their centres sweep back with the leading edge.
         for (let i = 0; i < keel.length; i++) {
           const rib = ribs[i * 4];
-          keel[i].set(side * rib.x, rib.y, 0.073 - 0.022 * i - 0.022 * i * i);
+          keel[i].set(side * rib.x, rib.y, 0.014 - 0.008 * i * i);
         }
       }
     },
@@ -74,8 +78,9 @@ export const flexWing = `
     vec3 section=mix(wing[k],wing[k+1],s-float(i));
     float side=sign(p.x);
     // The thin trailing edge lags the thicker front on each reversal.
-    float twist=.297*(w-ROOT)*cos(stroke-2.37*(w-ROOT));
-    float center=.074-.257*w*w;
+    float wave=stroke-2.41*(w-ROOT)+.059*side;
+    float twist=-.48*(w-ROOT)*cos(wave+.48*cos(wave));
+    float center=.024-.083*w*w;
     p.yz=vec2(0.,center)+hinge(twist)*(p.yz-vec2(0.,center));
     n.yz=hinge(twist)*n.yz;
     p.xy=vec2(side*section.x,section.y)+hinge(side*section.z)*vec2(0.,p.y);

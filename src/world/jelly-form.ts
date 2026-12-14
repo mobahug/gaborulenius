@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute } from "three";
+import { BufferGeometry, Float32BufferAttribute, Sphere, Vector3 } from "three";
 import { random } from "../lib/math";
 
 // An open, pleated bell, four frilled oral arms and fine peripheral tentacles.
@@ -42,6 +42,9 @@ export function jellyGeometry(close: boolean) {
   const geo = new BufferGeometry();
   geo.setAttribute("position", new Float32BufferAttribute(coords, 3));
   geo.setIndex(indexes);
+  // Positions encode angles and curve parameters. Sort transparent bells
+  // by the centre of their actual swim envelope, including trailing arms.
+  geo.boundingSphere = new Sphere(new Vector3(0, -0.52, 0), 1.44);
   return geo;
 }
 
@@ -112,6 +115,7 @@ export const jellyFragment = `
   void main(){
     vec3 c=mix(vec3(.39,.36,.95),vec3(.18,.92,1.),sin(uvw.x*2.+time*.18+tint)*.38+.5);
     float light=glow;
+    float absorption=.034;
     float a=uvw.x,v=uvw.y;
     if(uvw.z<.5){
       float arc=a*14.+.13*sin(v*33.+sin(a*25.));
@@ -129,11 +133,20 @@ export const jellyFragment = `
       float fold=1.-smoothstep(.0,.052,abs(petals-v));
       c=mix(c,vec3(.959,.56,.694),fold*.306);
       light+=.103*fold;
+      absorption=.071+.126*film+.094*fold+.055*fork;
       c+=vec3(.45,.32,.11)*(dots+rib*.23+smoothstep(.926,1.,v));
     }else if(uvw.z>1.5){
       float edge=smoothstep(.84,1.,uvw.z-2.);
       c=mix(vec3(.47,.36,1.),vec3(.93,.51,.84),.5+.5*sin(6.*v+time*.34));
       light*=.66+.86*edge;
+      absorption=.089+.056*edge;
+    }
+    // The bell shades its own frill and the roots of the trailing arms.
+    // The light from an excited nerve pulse travels through that shadow.
+    if(uvw.z>.5){
+      float overhang=1.-smoothstep(.162,.427,length(local.xz));
+      float shelter=smoothstep(-.516,.082,local.y);
+      light*=1.-shelter*(.136+.283*overhang);
     }
     float pulse=smoothstep(.35,1.,.51+.49*sin(time*2.39-v*7.));
     c=mix(c,vec3(.136,.897,1.),charge*pulse*.745);
@@ -141,5 +154,6 @@ export const jellyFragment = `
     float diff=length(local-stimulus.xyz)-1.21*stimulus.w;
     float wave=1.-smoothstep(.021,.184,abs(diff));
     c=mix(c,vec3(.37,.941,1.),wave*.81);
-    gl_FragColor=vec4(c,alpha*light*(1.+.62*wave+charge*(.361+.391*pulse)));
+    float emission=alpha*light*(1.+.62*wave+charge*(.361+.391*pulse));
+    gl_FragColor=vec4(c*emission,alpha*absorption);
   }`;

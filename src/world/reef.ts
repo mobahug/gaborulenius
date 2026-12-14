@@ -4,6 +4,7 @@ import type { Resources } from "./resources";
 import type { Environment } from "./core";
 import type { Frame } from "../scene/timeline";
 import { reefObstacles, type AvoidTerrain } from "./avoidance";
+import { grazers } from "./grazers";
 import { coral } from "./fan";
 import { bands } from "./waterline";
 import { seabed } from "./seabed";
@@ -24,6 +25,10 @@ export function reef(
   const plants: typeof solids = [];
   let steer: AvoidTerrain | undefined;
   let residents: ReturnType<typeof clownfish> | undefined;
+  let feeding: ReturnType<typeof grazers> | undefined;
+  res.load("parrotfish", (skin) => {
+    feeding = grazers(scene, env, eye, skin, bed.grazing);
+  });
   const models = res.shapes(["boulder", "colonies"]),
     dome = res.specimen("brain"),
     clown = res.specimen("clownfish");
@@ -64,6 +69,7 @@ export function reef(
       fan(f, env.screen.value.y);
       bed.draw(f.p);
       residents?.(f);
+      feeding?.(f);
       const { wetEnd } = bands(f.p);
       solids.forEach((move) => move(f.p < 4.58, wetEnd));
       plants.forEach((move) => move(f.p < 4.13, wetEnd));

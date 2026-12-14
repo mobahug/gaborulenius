@@ -83,10 +83,8 @@ export function pool(
     up = new Vector3();
   let last = -1,
     previous = new Vector3(1e3, 1e3, 1e3);
-  function draw(scene: Scene, cam: PerspectiveCamera, f: Frame) {
-    if (water.parent !== scene) scene.add(water);
-    const p = env.place.value;
-    const crossing = p < 1.713;
+  function update(cam: PerspectiveCamera, f: Frame) {
+    const p = f.p;
     // Even the first steps can glimpse the pool between the leaves.
     // Once every visible air ray points above the highest possible crest,
     // the moving waterline hides both the pool and its reflection.
@@ -97,9 +95,13 @@ export function pool(
       (bottom * m[5]) / projection[5] - Math.abs(m[1] / projection[0]) - m[9];
     const crest = waterY + (p < 4 ? 0.063 : 0.156);
     water.visible = cam.position.y < crest || lowRay < 0.003;
+    if (water.visible) interaction.update(cam, f);
+  }
+  function draw(scene: Scene, cam: PerspectiveCamera, f: Frame) {
+    if (water.parent !== scene) scene.add(water);
     if (!water.visible) return;
-    water.material.uniforms.bottomMap.value = beds[p > 4 ? 1 : 0];
-    interaction.update(cam, f);
+    const crossing = f.p < 1.713;
+    water.material.uniforms.bottomMap.value = beds[f.p > 4 ? 1 : 0];
     const ratio = 0.374;
     const age = Math.abs(env.seconds.value - last);
     // Reproject the last reflection each frame. Rendering a new reflection
@@ -143,6 +145,7 @@ export function pool(
   }
   return {
     water,
+    update,
     draw,
     prepare,
     ripple: interaction.skim,

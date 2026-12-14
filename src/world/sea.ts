@@ -66,7 +66,7 @@ export function dive(cam: PerspectiveCamera, f: Frame, env: Environment) {
   );
   cam.updateProjectionMatrix();
   setLens(cam, env);
-  env.dark.value = smooth(4.38, 4.98, f.p) * (1 - smooth(5.11, 5.44, f.p));
+  env.dark.value = smooth(4.616, 4.978, f.p) * (1 - smooth(5.11, 5.44, f.p));
   const dusk = smooth(5.19, 5.565, f.p);
   const open = smooth(3.12, 3.98, f.p);
   env.sun.value
@@ -101,7 +101,7 @@ vec3 litWater(vec3 color,vec3 p,vec3 n,float shine,float occlusion,vec3 shape){
   float daylight=smoothstep(-28.,-1.,p.y);
   float up=sat(.5+.5*n.y);
   float solar=max(0.,dot(n,sun));
-  float clear=transmission(p,n)*sunPath(p+.073*shape+.048*sun);
+  float clear=transmission(p,n)*swimmerShadow(p,shape);
   // A normal map can catch highlights on individual scales. Use the
   // larger surface to decide if sunlight can reach them at all.
   float facing=smoothstep(.0,.32,dot(shape,sun));
@@ -114,6 +114,11 @@ vec3 litWater(vec3 color,vec3 p,vec3 n,float shine,float occlusion,vec3 shape){
   vec3 ambient=vec3(.269,.321,.362)+vec3(.255,.293,.311)*up;
   #ifdef SWIMMER
     ambient*=mix(vec3(.527,.603,.696),vec3(1.17,1.16,1.19),smoothstep(-.812,.54,shape.y));
+  #endif
+  #ifdef MANTA
+    // Pale ventral skin returns soft blue ambient light at depth.
+    // The solar term and caustics are still cut off below the leading edge.
+    ambient*=mix(vec3(2.312,2.426,2.415),vec3(.959,1.033,1.082),smoothstep(-.948,.031,shape.y));
   #endif
   vec3 light=color*ambient*mix(vec3(.753,.876,.998),vec3(1.),daylight);
   float causticLight=pool*(.181+1.047*solar);
@@ -138,7 +143,7 @@ vec3 litWater(vec3 color,vec3 p,vec3 n,float shine,float occlusion,vec3 shape){
       // Skylight stretches over the wet leading edges as they turn.
       float back=smoothstep(.015,.71,shape.y);
       float sky=pow(sat(dot(normalize(eye+vec3(0.,1.,0.)),n)),6.);
-      light+=vec3(.14,.269,.324)*(.35+sky*.65+sheen*.73)*back*
+      light+=vec3(.165,.334,.416)*(.428+sky*.681+sheen*.891)*back*
              smoothstep(-27.,-9.,p.y)*(.251+.749*clear);
       rim*=1.61;
     #endif

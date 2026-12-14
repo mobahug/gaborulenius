@@ -5,7 +5,9 @@ import {
   type Scene,
   type PerspectiveCamera,
 } from "three";
-import { clamp, mix, mod, smooth } from "../lib/math";
+import { butterflyVisit } from "./butterfly-visit";
+import type { Roost } from "./roosts";
+import { clamp, mix, smooth } from "../lib/math";
 import type { Frame } from "../scene/timeline";
 import type { Environment } from "./core";
 import { morphos } from "./morpho";
@@ -18,43 +20,34 @@ const ranges = [
   [0.17, 4.23, 9.626, 0.196],
   [-0.736, 3.973, 8.52, 0.184],
   [0.641, 2.411, 3.798, 0.179],
-  [-1.137, 1.443, -2.16, 0.183],
   [1.276, 1.561, -6.11, 0.166],
   [-1.29, 0.927, -11.27, 0.156],
-  [0.768, 1.573, -15.777, 0.193],
   [-0.761, 1.689, -18.54, 0.192],
   [1.357, 2.145, -29.12, 0.163],
-  [-1.33, 1.861, -29.84, 0.151],
   [-0.828, 0.337, -37.924, 0.193],
 ];
 
-// A closed path with zero ground speed at the same petal each time.
-// The tangent keeps its direction across the pause so the feet stay put.
-function aroundFlower(
+const sortie = 2.432;
+// Take off along the original heading, loop clear of the hand and
+// approach the same contact point facing forward. Return the wing effort.
+function circle(
   position: Vector3,
-  bearing: Vector3,
-  bloom: Vector3,
-  time: number,
-  id: number,
+  forward: Vector3,
+  age: number,
+  sign: number,
 ) {
-  const u = mod(time / (7.231 + 0.626 * (id % 3)) + 0.347 * id);
-  const a = 2 * Math.PI * smooth(0.185, 1, u);
+  const u = clamp(age / sortie);
+  const a = 2 * Math.PI * smooth(0, 1, u + 0.476 * u * (1 - u));
   const sin = Math.sin(a),
     cos = Math.cos(a);
-  const side = Math.sign(bloom.x),
-    rise = 0.5 * (1 - cos);
-  const air = smooth(0.184, 0.276, u) * (1 - smooth(0.914, 1, u));
-  position.copy(bloom);
-  position.x += -0.732 * side * rise + 0.174 * sin;
-  position.z += 0.61 * rise + 0.291 * side * sin;
-  position.y +=
-    0.096 * air + 0.41 * Math.sin(0.5 * a) + 0.173 * rise * Math.sin(2 * a);
-  bearing.set(
-    -0.366 * side * sin + 0.174 * cos,
-    0,
-    0.305 * sin + 0.291 * side * cos,
-  );
-  return 1 - air;
+  forward.normalize();
+  const { x, z } = forward;
+  const air = smooth(0, 0.224, age) * (1 - smooth(sortie - 0.344, sortie, age));
+  position.x += 0.229 * (sin * x - sign * (1 - cos) * z);
+  position.z += 0.229 * (sin * z + sign * (1 - cos) * x);
+  position.y += 0.126 * air + (0.341 + 0.081 * sin) * Math.sin(0.5 * a);
+  forward.set(cos * x - sign * sin * z, 0, cos * z + sign * sin * x);
+  return air;
 }
 
 export function butterflies(
@@ -63,18 +56,42 @@ export function butterflies(
   camera: PerspectiveCamera,
   env: Environment,
   flowers: Vector3[],
+  roosts: Roost[] = [],
 ) {
-  const starts = ranges.concat(flowers.map((b) => [b.x, b.y, b.z, 0.154]));
-  const swarm = starts.map(([x, y, z, span], i) => ({
-    x,
-    y,
-    z,
+  const visits = flowers.map((point, id) => {
+    const leaf = roosts.find((site) => site.flower === point);
+    return {
+      point,
+      span: leaf && id === 0 ? 0.194 : 0.154,
+      amber: id !== 0,
+      side: leaf && point.x * leaf.p.x < 0 ? 0 : Math.sign(point.x),
+      path: butterflyVisit(env, point, id, leaf),
+    };
+  });
+  for (const leaf of roosts) {
+    if (leaf.flower) continue;
+    visits.push({
+      point: leaf.p,
+      span: 0.186,
+      side: Math.sign(leaf.p.x),
+      amber: false,
+      path: butterflyVisit(env, leaf.p, visits.length, leaf),
+    });
+  }
+  const fliers = ranges.map(([x, y, z, span], i) => ({
+    point: new Vector3(x, y, z),
     span,
-    flower: flowers[i - ranges.length],
-    amber: [2, 4, 8, 10, 13].includes(i),
+    side: Math.sign(x),
+    amber: [2, 6].includes(i),
+    path: undefined,
+  }));
+  const swarm = [...fliers, ...visits].map((fly) => ({
+    ...fly,
     startled: -Infinity,
     escape: 1,
     armed: true,
+    fromRest: false,
+    delay: 0,
   }));
   const { wings, bodies } = morphos(res, env, swarm.length);
   scene.add(wings, bodies);
@@ -95,12 +112,16 @@ export function butterflies(
     if (tap) seen = f.press!;
     let count = 0;
     for (const [i, fly] of swarm.entries()) {
-      const { x, y, z, span, flower } = fly;
+      const {
+        point: { x, y, z },
+        span,
+        path,
+      } = fly;
       const distance = camera.position.z - z;
       if (distance < -1.54 || distance > 23) continue;
       const width = span * (1 - smooth(17, 23, distance));
       if (width < 0.0001) continue;
-      const side = Math.sign(x);
+      const side = fly.side;
       const phase =
         t * (1.022 + 0.152 * (i % 4)) + i * 3.745 + (i === 0 ? 2.459 : 0.37);
       const theta = phase + 0.193 * Math.sin(phase * 1.54);
@@ -109,9 +130,10 @@ export function butterflies(
       const height = phase * 3.472;
       const sense = i % 2 ? 1 : -1;
       const dy = 0.301 * Math.cos(rise) + 0.193 * Math.cos(height);
-      let rest = 0;
-      if (flower) rest = aroundFlower(position, forward, flower, t, i);
-      else {
+      up.set(0, 1, 0);
+      const paused = fly.fromRest ? clamp(t - fly.startled, 0, sortie) : 0;
+      const visit = path?.(t - fly.delay - paused, position, forward, up);
+      if (!visit) {
         const offset = slim * (i === 0 ? 0.621 : 0.326);
         position.set(
           x * (1 - offset) + 0.414 * Math.sin(theta) + 0.073 * Math.sin(arc),
@@ -125,9 +147,10 @@ export function butterflies(
           sense * (-0.368 * Math.sin(theta) - 0.16352 * Math.sin(arc)),
         );
       }
+      const land = visit?.rest ?? 0;
       const pass =
-        1 - smooth(0.374, 1.627, Math.abs(camera.position.z - position.z));
-      const land = rest * (1 - pass);
+        (1 - land) *
+        (1 - smooth(0.374, 1.627, Math.abs(camera.position.z - position.z)));
 
       if (distance < 6.36 && !f.still) {
         const radius = clamp(0.19 / Math.max(0.5, distance), 0.054, 0.129);
@@ -142,13 +165,21 @@ export function butterflies(
           const visitor = pressed ? (f.hitX ?? 0) : f.pointerX;
           const sideOfHand = screen.copy(position).project(camera).x - visitor;
           fly.escape =
-            Math.abs(sideOfHand) > 0.018 ? Math.sign(sideOfHand) : -side;
+            Math.abs(sideOfHand) > 0.018
+              ? Math.sign(sideOfHand)
+              : -Math.sign(x);
+          fly.fromRest = land === 1;
+          fly.delay += paused;
+          if (fly.fromRest && forward.z > 0) fly.escape *= -1;
           fly.startled = t;
           fly.armed = false;
         }
       }
       const age = t - fly.startled;
-      const flight = smooth(0, 0.389, age) * (1 - smooth(0.533, 2.272, age));
+      const loop = fly.fromRest && age < sortie;
+      const flight = loop
+        ? circle(position, forward, age, fly.escape)
+        : smooth(0, 0.389, age) * (1 - smooth(0.533, 2.272, age));
       const seated = land * (1 - flight);
       const beat =
         t * (26.73 + 1.754 * (i % 5)) +
@@ -163,29 +194,35 @@ export function butterflies(
       const flutter = (1 - 0.917 * glide * (1 - flight)) * (1 - seated);
       const lift =
         0.327 + flutter * (0.956 * Math.sin(beat) - 0.104 * Math.cos(2 * beat));
-      const shut =
-        1.293 +
-        0.128 * Math.cos(phase * 1.597) -
-        0.4 * smooth(0.774, 1, Math.cos(phase * 3.46));
+      const shut = visit?.fold ?? lift;
       // R and G carry stroke angle and angular speed to all four lobes.
       stroke.setRGB(
         mix(lift, shut, seated),
         flutter * Math.cos(beat),
         +fly.amber,
       );
-      position.x +=
-        0.289 * flight * fly.escape + side * (0.579 + 0.374 * slim) * pass;
+      if (!loop) {
+        position.x += 0.289 * flight * fly.escape;
+        position.y += 0.405 * flight;
+        position.z -= 0.21 * flight;
+      }
+      // A crossing flight between opposite banks stays low as the
+      // walker passes. A sideways nudge there can push it into the lens.
+      position.x += side * (0.579 + 0.374 * slim) * pass;
       position.y +=
-        0.405 * flight +
-        0.586 * pass +
-        // Feet extend just under seven percent of the wing span below the body.
-        0.069 * width * seated -
+        (side ? 0.586 : -0.886 * (visit?.rise ?? 0)) * pass -
         0.012 * flutter * Math.cos(beat);
-      position.z -= 0.21 * flight;
 
-      const pitch = mix(0.386 + 0.698 * dy + 0.433 * flight, 0.012, seated);
-      forward.setY(forward.length() * Math.tan(pitch)).normalize();
-      right.set(-forward.z, 0, forward.x).normalize();
+      // Keep six feet on the leaf even when its midrib slopes or sways.
+      position.addScaledVector(up, 0.069 * width * seated);
+      const pitch = loop
+        ? 0.541 - 0.327 * smooth(0.414, 1.951, age)
+        : 0.386 + 0.698 * dy + 0.433 * flight;
+      const slope = -(forward.x * up.x + forward.z * up.z) / up.y;
+      forward
+        .setY(mix(forward.length() * Math.tan(pitch), slope, seated))
+        .normalize();
+      right.crossVectors(forward, up).normalize();
       up.crossVectors(right, forward);
       const bank =
         (0.656 * Math.sin(1.38 * theta) +

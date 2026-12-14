@@ -7,20 +7,24 @@ import { clamp, mix, smooth } from "../lib/math";
 const n = 224,
   perMetre = 32,
   span = n / perMetre;
+// A full-strength tap reaches 12 cm, or 15 cm in a moving wake.
+// Reserve ±16 cm so the upload preserves the profile of both waves.
+const heightScale = 800;
 const speed = 1.28;
-const stiffness = Math.pow((speed * perMetre) / 60, 2) / 6;
+const retention = 0.973;
+const stiffness = ((speed * perMetre) / 60) ** 2 / (6 * (1 + retention));
 const centre = n / 2;
 const damp = Float32Array.from({ length: n * n }, (_, k) => {
   const x = k % n,
     z = Math.floor(k / n);
   // A soft edge absorbs outgoing waves before they hit the boundary.
-  return 0.973 * smooth(0, 19, Math.min(x, z, n - x - 1, n - z - 1));
+  return retention * smooth(0, 19, Math.min(x, z, n - x - 1, n - z - 1));
 });
 
 export class WavePatch {
   private now = new Float32Array(n * n);
   private before = new Float32Array(n * n);
-  private pixels = new Uint8Array(4 * n * n).fill(128);
+  private pixels = new Uint8Array(4 * n * n);
   private origin = new Vector2();
   private map = new DataTexture(this.pixels, n, n);
   readonly uniforms = {
@@ -30,12 +34,16 @@ export class WavePatch {
   };
   private changed = false;
   constructor() {
+    // Undisturbed texels (including the fixed outer row) have zero foam.
+    for (let k = 0; k < this.pixels.length; k += 4)
+      this.pixels[k] = this.pixels[k + 1] = this.pixels[k + 2] = 128;
     this.map.minFilter = this.map.magFilter = LinearFilter;
     this.map.needsUpdate = true;
   }
   clear() {
     this.before.fill(0);
     this.now.fill(0);
+    this.changed = false;
     this.uniforms.disturbed.value = false;
   }
 
@@ -66,9 +74,22 @@ export class WavePatch {
   }
 
   height(x: number, z: number) {
-    const i = Math.round((x - this.origin.x) * perMetre) + centre;
-    const j = Math.round((z - this.origin.y) * perMetre) + centre;
-    return i < 0 || j < 0 || i >= n || j >= n ? 0 : this.now[j * n + i];
+    if (!this.changed && !this.uniforms.disturbed.value) return 0;
+    // Match the GPU's linear sampling and the fade at the patch boundary.
+    const u = (x - this.origin.x) * perMetre,
+      v = (z - this.origin.y) * perMetre;
+    const edge = Math.max(Math.abs(u), Math.abs(v));
+    if (edge >= centre - 1) return 0;
+    const i = Math.floor(u),
+      j = Math.floor(v);
+    const k = (j + centre) * n + i + centre,
+      a = this.now;
+    const top = mix(a[k], a[k + 1], u - i);
+    const bottom = mix(a[k + n], a[k + n + 1], u - i);
+    return mix(top, bottom, v - j) * (1 - smooth(0.404, 0.496, edge / n));
+  }
+  impact(x: number, z: number, strength: number) {
+    this.press(x, z, 0.063 + 0.054 * strength, 0.035 * strength);
   }
   press(x: number, z: number, radius: number, depth: number, follow = true) {
     if (follow) this.follow(x, z);
@@ -112,7 +133,9 @@ export class WavePatch {
   step() {
     const a = this.now,
       b = this.before;
-    // Nine-point Laplacian: weight diagonals to prevent square fronts.
+    // Centre drag over both timesteps. The pressure term scales with
+    // (1 + d) too, so increasing drag at the boundary cannot amplify
+    // alternating cells. The nine-point stencil keeps fronts circular.
     for (let j = n; j < n * (n - 1); j += n)
       for (let k = j + 1; k < j + n - 1; k++) {
         const c = a[k];
@@ -122,7 +145,8 @@ export class WavePatch {
           a[k - n + 1] +
           a[k + n - 1] +
           a[k + n + 1];
-        b[k] = c + (c - b[k]) * damp[k] + stiffness * (neighbours - 20 * c);
+        const d = damp[k];
+        b[k] = c + (c - b[k]) * d + stiffness * (1 + d) * (neighbours - 20 * c);
       }
     this.before = a;
     this.now = b;
@@ -136,7 +160,7 @@ export class WavePatch {
     for (let j = n; j < n * (n - 1); j += n)
       for (let k = j + 1; k < j + n - 1; k++) {
         const i = k * 4;
-        rgba[i] = clamp(128 + 1920 * a[k], 0, 255) + 0.5;
+        rgba[i] = clamp(128 + heightScale * a[k], 0, 255) + 0.5;
         rgba[i + 1] = clamp(128 + 3072 * (a[k - 1] - a[k + 1]), 0, 255) + 0.5;
         rgba[i + 2] = clamp(128 + 3072 * (a[k - n] - a[k + n]), 0, 255) + 0.5;
         rgba[i + 3] = Math.min(255, Math.abs(a[k] - this.before[k]) * 14760);
@@ -157,5 +181,5 @@ vec4 disturbance(vec2 point){
   float edge=max(abs(p.x),abs(p.y));
   if(edge>=.5)return vec4(0.);
   vec4 pixel=texture2D(waveField,p+.5+.5/${n.toFixed(1)});
-  return vec4((pixel.rgb*255.-128.)/vec3(1920.,192.,192.),pixel.a)*(1.-smoothstep(.404,.496,edge));
+  return vec4((pixel.rgb*255.-128.)/vec3(${heightScale.toFixed(1)},192.,192.),pixel.a)*(1.-smoothstep(.404,.496,edge));
 }`;

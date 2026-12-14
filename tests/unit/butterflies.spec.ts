@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   InstancedMesh,
   Matrix4,
+  type Mesh,
   ShaderMaterial,
   Scene,
   PerspectiveCamera,
@@ -9,6 +10,7 @@ import {
   Vector3,
   Texture,
 } from "three";
+import { foraging } from "../../src/world/foraging";
 import { dragonflies } from "../../src/world/fliers";
 import { butterflies } from "../../src/world/butterflies";
 import { environment } from "../../src/world/core";
@@ -164,15 +166,88 @@ test("a visitor folds its wings at an actual bloom and lifts off again", () => {
   expect(away).toBeGreaterThan(30);
 });
 
-test("butterflies and dragonflies each have two curved compound eyes with outward normals", () => {
+test("an orchid visit includes a long pause and an unhurried opening and closing of the wings", () => {
+  const flower = new Vector3(0.84, 3.349, 11.548);
+  const { move, at, bodies } = flight(1.6, [flower]);
+  let still = 0,
+    longest = 0,
+    opens = false,
+    closes = false;
+  let previous = 0,
+    change = 0;
+  for (let i = 0; i < 60 * 20; i++) {
+    move(i / 60);
+    const visitor = at(bodies.count - 1);
+    if (visitor.position.distanceTo(flower) > 0.012) {
+      still = 0;
+      continue;
+    }
+    if (still > 12) {
+      change = Math.max(change, Math.abs(visitor.fold - previous));
+      if (visitor.fold < 0.39) opens = true;
+      if (opens && visitor.fold > 1.17) closes = true;
+    }
+    previous = visitor.fold;
+    longest = Math.max(longest, ++still);
+  }
+  expect(longest / 60).toBeGreaterThan(4.5);
+  expect(opens && closes).toBe(true);
+  expect(change).toBeLessThan(0.083);
+});
+
+test("a startled butterfly banks around its flower and comes back head first", () => {
+  const flower = new Vector3(0.84, 3.349, 11.548);
+  const { move, at, bodies, camera, f } = flight(1.6, [flower]);
+  move(6.88);
+  const here = at(bodies.count - 1);
+  const hit = here.position.clone().project(camera);
+  let prev = here,
+    run = 0,
+    alignment = 0,
+    angle = 0,
+    farthest = 0;
+  const direction = new Vector3(),
+    heading = new Vector3();
+  for (let i = 0; i < 200; i++) {
+    const t = 6.88 + i / 60;
+    if (i === 0 || i === 15)
+      Object.assign(f, {
+        press: i + 1,
+        pressTime: t,
+        hitX: hit.x,
+        hitY: -hit.y,
+      });
+    move(t);
+    const visitor = at(bodies.count - 1);
+    direction.subVectors(visitor.position, prev.position).setY(0);
+    const length = direction.length();
+    heading.copy(visitor.head).setY(0).normalize();
+    run += length;
+    alignment += heading.dot(direction);
+    angle = Math.max(angle, prev.head.angleTo(visitor.head));
+    farthest = Math.max(farthest, visitor.position.distanceTo(flower));
+    prev = visitor;
+  }
+  expect(farthest).toBeGreaterThan(0.38);
+  expect(prev.position.distanceTo(here.position)).toBeLessThan(0.001);
+  expect(alignment / run).toBeGreaterThan(0.89);
+  expect(angle).toBeLessThan(0.18);
+});
+
+test("winged insects each have two curved compound eyes with outward normals", () => {
   const { camera, bodies } = flight();
   const pond = new Scene();
-  dragonflies(pond, camera, environment(), () => 0);
-  for (const body of [bodies, pond.children[0] as InstancedMesh]) {
+  const env = environment();
+  dragonflies(pond, camera, env, () => 0);
+  foraging(pond, env);
+  const insects = ["Dragonflies", "Fruit fly"].map(
+    (name) => pond.getObjectByName(name) as Mesh,
+  );
+  for (const body of [bodies, ...insects]) {
     const { position, normal, kind } = body.geometry.attributes;
     const samples = [0, 0];
     for (let i = 0; i < position.count; i++) {
-      if (kind.getX(i) < 0.5) continue;
+      if (kind.getX(i) !== 1) continue;
       const side = Math.sign(position.getX(i));
       if (side * normal.getX(i) > 0.23) samples[side < 0 ? 0 : 1]++;
     }

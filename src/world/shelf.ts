@@ -90,7 +90,8 @@ export function shelf(scans: Shape[], material: Material) {
   }
 
   for (const [x, z, y, w] of ledges) {
-    const depth = Math.max(0.56, y - floor(x, -z) + 0.61);
+    const rise = y - floor(x, -z);
+    const depth = Math.min(w, Math.max(0.56, rise + 0.61));
     const phi = rand() * Math.PI * 2;
     // Neighbouring fissures have a similar strike to the parent rock.
     choose().put(
@@ -107,14 +108,37 @@ export function shelf(scans: Shape[], material: Material) {
       0.918,
       0.871,
     );
+    // At the drop-off, build a buttress behind the lip. Scaling every
+    // surface stone down to the sand turns small ridges into tall fins.
+    if (rise > 1.5 * w) {
+      const side = Math.sign(x - channel(-z));
+      const foot = batches[Math.floor((phi * batches.length) / (2 * Math.PI))];
+      foot.put(
+        x + side * w * 0.17,
+        y - 2 * w,
+        z - w * 0.13,
+        w * 1.21,
+        w * 1.19,
+        w * 1.07,
+        phi + 1.46,
+        0.138,
+        -0.22 * side,
+        0.78,
+        0.862,
+        0.838,
+      );
+    }
     for (let j = 0; j < 13; j++) {
       const a = j * 2.3999,
-        off = w * 0.966 * Math.sqrt(j / 13);
+        off = w * 0.865 * Math.sqrt(j / 13);
       const px = x + Math.sin(a) * off,
         pz = z + Math.cos(a) * off;
       const py = y + depth * (Math.sqrt(1 - (off / w) ** 2 * 0.893) - 1);
       const r = 0.237 + rand() * 0.392;
-      const height = Math.max(0.424, py - floor(px, -pz) + 0.281);
+      const height = Math.min(
+        1.34 * r,
+        Math.max(0.424, py - floor(px, -pz) + 0.281),
+      );
       choose().put(
         px,
         py - height + 0.058,

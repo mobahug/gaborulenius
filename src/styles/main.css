@@ -277,6 +277,7 @@ body:is(:not([data-stop]), [data-stop="home"]) .landscapes::before {
 }
 .tint {
   z-index: 2;
+  opacity: var(--chapter-opacity, 1);
   background: radial-gradient(
     ellipse 52% 33% at 50% 50%,
     rgba(0, 20, 16, 0.63) 0%,
@@ -1380,12 +1381,14 @@ h3,
 @media (prefers-reduced-motion: reduce) {
   *,
   *:before,
-  *:after {
+  *:after,
+  dialog::backdrop {
     animation: none !important;
     transition: none !important;
   }
 }
-[data-still] * {
+[data-still] *,
+[data-still] dialog::backdrop {
   animation: none !important;
   transition: none !important;
 }

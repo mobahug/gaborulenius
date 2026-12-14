@@ -133,6 +133,52 @@ test("the turtle swims forward while stationary or scrolling in either direction
   }
 });
 
+test("the turtle turns its head before banking, steers with the rear flippers and settles back", async () => {
+  const { res } = await rigFixture("turtle");
+  const eye = new PerspectiveCamera(55, 1.67, 0.1, 80),
+    env = environment();
+  const simulation = () => {
+    const scene = new Scene(),
+      responses: Responses = new WeakMap();
+    const update = turtle(scene, res, env, eye, new Swimmers(), responses);
+    const [body] = scene.children;
+    return { body, update, call: responses.get(body)! };
+  };
+  const free = simulation(),
+    alert = simulation();
+  const step = (time: number) => {
+    const f = {
+      time: 45.4 + time,
+      p: 3,
+      still: false,
+      activity: 0,
+      pointerX: 0,
+      pointerY: 0,
+    };
+    dive(eye, f, env);
+    free.update(f);
+    alert.update(f);
+    return f;
+  };
+  const motion = (name: string) =>
+    free.body
+      .getObjectByName(name)!
+      .quaternion.angleTo(alert.body.getObjectByName(name)!.quaternion);
+  alert.call(step(0));
+  step(0.32);
+  expect(motion("Head")).toBeGreaterThan(0.065);
+  const pause = alert.body.getObjectByName("Head")!.quaternion.clone();
+  for (let i = 0; i < 60; i++) step(0.32);
+  expect(
+    pause.angleTo(alert.body.getObjectByName("Head")!.quaternion),
+  ).toBeLessThan(0.001);
+  step(1.13);
+  expect(motion("RudderL") + motion("RudderR")).toBeGreaterThan(0.113);
+  step(4.7);
+  for (const name of ["Head", "Neck", "RudderL", "RudderR"])
+    expect(motion(name)).toBeLessThan(0.001);
+});
+
 test("a turtle tap starts a small exhale at its moving beak and one gentle bank", async () => {
   const { res } = await rigFixture("turtle");
   const env = environment(),

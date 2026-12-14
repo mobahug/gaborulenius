@@ -10,6 +10,7 @@ import {
   type WebGLRenderer,
   Vector3,
 } from "three";
+import { textureUploads } from "./loading";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
@@ -63,11 +64,14 @@ export class Resources {
   private scans = new Map<Scan, Promise<Formation[] | undefined>>();
   private pending: Promise<unknown>[] = [];
   private failure?: unknown;
+  private upload: ReturnType<typeof textureUploads>;
   constructor(
-    private renderer: WebGLRenderer,
+    renderer: WebGLRenderer,
     private gate?: Promise<unknown>,
     private progress?: (fraction: number) => void,
-  ) {}
+  ) {
+    this.upload = textureUploads(renderer, !!gate);
+  }
   // Builders yield between batches. Observe failures immediately even if
   // the failed texture belongs to a batch that has not finished yet.
   private queue(job: Promise<unknown>) {
@@ -120,15 +124,15 @@ export class Resources {
       texture.image = image;
     }
     texture.needsUpdate = true;
-    this.renderer.initTexture(texture);
+    await this.upload(texture);
   }
-  private skins(material: MeshStandardMaterial) {
+  private async skins(material: MeshStandardMaterial) {
     const color = material.map!,
       normal = material.normalMap;
     color.colorSpace = NoColorSpace;
     color.anisotropy = 4;
-    this.renderer.initTexture(color);
-    if (normal) this.renderer.initTexture(normal);
+    await this.upload(color);
+    if (normal) await this.upload(normal);
     return { color, normal };
   }
   // A single corrupt model should never turn the entire forest and ocean
@@ -165,7 +169,7 @@ export class Resources {
       BufferGeometry,
       MeshStandardMaterial
     >;
-    const { color, normal } = this.skins(mesh.material);
+    const { color, normal } = await this.skins(mesh.material);
     return {
       scene: file.scene,
       clip: file.animations[0],
@@ -192,7 +196,7 @@ export class Resources {
         name,
         this.optional(name, async () => {
           const { shapes, material } = await this.readScan(name);
-          const maps = this.skins(material);
+          const maps = await this.skins(material);
           return shapes.map((shape) => ({ ...shape, ...maps }));
         }),
       );
@@ -236,7 +240,7 @@ export class Resources {
     const mesh = (glb.scene.getObjectByName("near") ??
       glb.scene.getObjectByProperty("isMesh", true)) as Model;
     const distant = glb.scene.getObjectByName("distant") as Model | undefined;
-    const { color, normal } = this.skins(mesh.material);
+    const { color, normal } = await this.skins(mesh.material);
     // Wildlife faces +Z, dorsal surfaces up. Keep body proportions.
     const geometry = expand(mesh);
     const length = geometry.boundingBox!.getSize(new Vector3()).z;

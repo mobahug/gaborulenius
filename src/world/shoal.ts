@@ -13,6 +13,7 @@ import { animalMaterial } from "./animal-material";
 import type { Environment } from "./core";
 import { coverage, detailMix, visibility } from "./detail";
 import { visibleVolume } from "./instances";
+import { swimmerLayer } from "./reef-light";
 import type { Specimen } from "./resources";
 
 export type Fish =
@@ -42,23 +43,25 @@ export function shoal(
   );
   coat.uniforms.golden.value = kind === "fusilier" ? 1 : 0;
   const volume = new Frustum(),
+    light = new Frustum(),
     matrix = new Matrix4(),
     body = new Sphere();
   const temp = new Object3D(),
     seed = new Color();
-  function batch(g: Specimen["geometry"]) {
+  function batch(g: Specimen["geometry"], silhouette = false) {
     const stack = new InstancedMesh(g, coat, n);
     stack.frustumCulled = false;
+    if (silhouette) stack.layers.set(swimmerLayer);
     stack.setColorAt(0, seed);
     scene.add(stack);
-    const weight = coverage(stack)!;
+    const weight = coverage(stack);
     return {
       clear() {
         stack.count = 0;
         stack.visible = false;
       },
       append(alpha: number) {
-        weight.setX(stack.count, alpha);
+        if (!silhouette) weight?.setX(stack.count, alpha);
         stack.setMatrixAt(stack.count, temp.matrix);
         stack.setColorAt(stack.count++, seed);
       },
@@ -67,10 +70,13 @@ export function shoal(
         if (!stack.visible) return;
         stack.instanceMatrix.needsUpdate = true;
         stack.instanceColor!.needsUpdate = true;
-        weight.needsUpdate = true;
+        if (weight && !silhouette) weight.needsUpdate = true;
       },
     };
   }
+  // Both levels can be on screen together. The light sees just one
+  // silhouette with the same tail phase, bank and body transform.
+  const caster = batch(skin.distant ?? skin.geometry, true);
   const near = batch(skin.geometry),
     far = skin.distant ? batch(skin.distant) : undefined;
   const width =
@@ -87,7 +93,11 @@ export function shoal(
     start(water: number) {
       near.clear();
       far?.clear();
-      if (water > 0) visibleVolume(camera, water, matrix, volume);
+      caster.clear();
+      if (water > 0) {
+        visibleVolume(camera, water, matrix, volume);
+        light.setFromProjectionMatrix(env.swimmerProjection.value);
+      }
     },
     put(
       pos: Vector3,
@@ -100,23 +110,28 @@ export function shoal(
     ) {
       body.center.copy(pos);
       body.radius = length * 0.734;
-      if (!volume.intersectsSphere(body)) return;
-      const d = pos.distanceTo(camera.position);
+      const casts = env.dark.value < 0.995 && light.intersectsSphere(body);
+      const seen = volume.intersectsSphere(body);
+      if (!casts && !seen) return;
+      const d = seen ? pos.distanceTo(camera.position) : Infinity;
       const alpha = visibility(d, small ? 29.81 : 15.23, body.radius);
-      if (!alpha) return;
-      const t = far ? detailMix(d, (5.333 * length) / 0.269, length) : 0;
+      if (!alpha && !casts) return;
       temp.position.copy(pos);
       temp.lookAt(target.copy(pos).add(dir));
       temp.rotateZ(0.084 * Math.sin(time * 1.87 + phase) - 0.282 * bank);
       temp.scale.set(width, height, 1).multiplyScalar(length);
       temp.updateMatrix();
       seed.setRGB(phase / 6.28, stroke, bank);
+      if (casts) caster.append(1);
+      if (!alpha) return;
+      const t = far ? detailMix(d, (5.333 * length) / 0.269, length) : 0;
       if (t < 1) near.append((1 - t) * alpha);
       if (t > 0) far?.append(-t * alpha);
     },
     commit() {
       near.commit();
       far?.commit();
+      caster.commit();
     },
   };
 }

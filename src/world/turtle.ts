@@ -4,7 +4,12 @@ import type { Environment, Update } from "./core";
 import type { Resources } from "./resources";
 import type { Swimmers } from "./avoidance";
 import { approach, interest } from "./observe";
-import { riggedAnimals, type Responses, type SwimmingRig } from "./rig";
+import {
+  articulated,
+  riggedAnimals,
+  type Responses,
+  type SwimmingRig,
+} from "./rig";
 import { swimRoute } from "./swim-route";
 
 // Match the two downstrokes of the Blender action. Each pull adds a
@@ -39,12 +44,23 @@ export function turtle(
   );
   const forward = new Vector3(),
     toEye = new Vector3();
-  let swimmer: SwimmingRig | undefined,
+  let swimmer:
+      | {
+          animal: SwimmingRig["animal"];
+          stroke: ReturnType<typeof articulated>;
+        }
+      | undefined,
     last = 0,
     attention = 0,
     answered = -10;
   riggedAnimals(scene, res, env, others, "turtle", 1, (rig) => {
-    swimmer = rig;
+    const stroke = articulated(rig.skeleton, rig.swim, [
+      "Neck",
+      "Head",
+      "RudderL",
+      "RudderR",
+    ]);
+    swimmer = { animal: rig.animal, stroke };
     rig.animal.scale.setScalar(1.512);
     responses.set(rig.animal, (f) => {
       if (f.time - answered < 4.2) return;
@@ -55,13 +71,14 @@ export function turtle(
   });
   return (f) => {
     if (!swimmer) return;
-    const { animal, swim } = swimmer;
+    const { animal, stroke } = swimmer;
     animal.visible = f.p < 3.96;
     if (!animal.visible) return;
     const t = f.time;
     const age = t - answered;
     const turn = smooth(0, 1.15, age) * (1 - smooth(1.39, 4.2, age));
-    const clock = t - 1.26;
+    const clock =
+      t - 1.26 + 0.198 * Math.sin(t * 0.743) - 0.119 * Math.sin(t * 0.419);
     const bend = route.sample(
       ((propel(clock) + 1.26) * route.length) / 22.714,
       animal.position,
@@ -92,6 +109,17 @@ export function turtle(
         side * (0.357 * turn + 0.144 * attention),
       "YXZ",
     );
-    swim(clock);
+    // The head inspects the diver first. The rear flippers then steer
+    // through the bank without twisting the shell or stopping the pulls.
+    const look = smooth(0, 0.381, age) * (1 - smooth(0.821, 2.978, age));
+    const gaze = side * (0.258 * look + 0.148 * attention);
+    const steer =
+      Math.tanh(2.42 * bend) + side * (0.746 * turn + 0.298 * attention);
+    const [neck, head, left, right] = stroke(clock);
+    neck.bone.rotateZ(-0.407 * gaze - 0.039 * steer);
+    head.bone.rotateZ(-0.704 * gaze);
+    head.bone.rotateX(-0.201 * toEye.y * (look + 0.382 * attention));
+    left.bone.rotateZ(-0.165 * steer).rotateY(0.134 * steer);
+    right.bone.rotateZ(-0.165 * steer).rotateY(-0.134 * steer);
   };
 }

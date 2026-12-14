@@ -17,7 +17,7 @@ import { immersion, type Frame } from "../scene/timeline";
 import { contactGLSL, resolveGLSL, near, far } from "./lens";
 import { commonGLSL, environment } from "./core";
 import { ocean, islands, type Habitat } from "./habitats";
-import { sliceWork, yieldThread } from "./loading";
+import { primeView, sliceWork, waitForGPU, yieldThread } from "./loading";
 import { scatterGLSL, volumeGLSL } from "./underwater";
 import { airGLSL, scatterAirGLSL } from "./sun";
 import { bands, surfaceGLSL } from "./waterline";
@@ -86,7 +86,7 @@ export function createStage(
           }
         #endif
         float depth=metres(texture2D(zbuffer,uv).r);
-        vec2 light=illumination(uv,depth);
+        vec3 light=illumination(uv,depth);
         float contact=light.y;
         #ifdef WATER
           contact*=1.-smoothstep(4.,24.,depth);
@@ -96,7 +96,7 @@ export function createStage(
         vec3 view=normalize(dir);
         float reach=depth*length(dir);
         #ifdef WATER
-          color=oceanLight(color,reach,view,eye,light.x);
+          color=oceanLight(color,reach,view,eye,light.x,light.z);
           if(waterHeight<1.078&&uv.y>waterHeight-.223)
             color=meniscus(color,texture2D(dryFrame,uv).rgb,uv,fraction);
         #else
@@ -236,6 +236,7 @@ export function createStage(
     const added =
       renderer.info.programs?.filter((program) => !existing.has(program)) ?? [];
     await Promise.all(jobs);
+    if (added.length > 0 && !gl.isContextLost()) await waitForGPU(gl);
     const pause = sliceWork();
     for (const program of added) {
       if (gl.isContextLost()) return;
@@ -254,6 +255,8 @@ export function createStage(
         renderer.compileAsync(zone.scene, camera),
         renderer.compileAsync(haze, lens, film),
       ];
+      if (zone.caustics)
+        jobs.push(renderer.compileAsync(zone.caustics, camera));
       // During a crossing the dry pass writes to a texture, using a distinct
       // output colour space from the final frame on the canvas.
       if (!wet) jobs.push(renderer.compileAsync(color, lens, film));
@@ -279,7 +282,6 @@ export function createStage(
       if (gl.isContextLost()) return;
       // Prime the caustic map, bone textures and dynamic instance buffers.
       // Use a tiny target, leaving the current frame on the canvas intact.
-      const preview = new WebGLRenderTarget(48, 30);
       const still: Frame = {
         time: 0,
         p: 3.26,
@@ -288,10 +290,7 @@ export function createStage(
         pointerY: 0,
         activity: 0,
       };
-      renderer.setRenderTarget(preview);
-      renderer.render(zone.update(still), camera);
-      renderer.setRenderTarget(null);
-      preview.dispose();
+      await primeView(renderer, gl, zone.update(still), camera);
     }
     if (wet === underwater) progress?.(0.97);
     if (wet) marine = zone;

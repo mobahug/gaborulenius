@@ -69,6 +69,19 @@ export const waterGLSL =
         vec2 uv=mirrorClip.xy/max(.027,mirrorClip.w)*.5+.5;
         vec2 sampleUv=clamp(uv,vec2(.004),vec2(.996));
         vec3 reflected=texture2D(reflection,sampleUv).rgb;
+        // The stems meet the water a few centimetres along the ray,
+        // well in front of the bank. The mirror stores their coverage in
+        // inverse alpha so it filters exactly like the reflected colour.
+        float nearby=0.;
+        if(shore<.5&&distanceEye<15.&&p.z< -43.){
+          vec4 contact=sceneToMirror*vec4(p+r*.154,1.);
+          vec2 closeUV=.5+.5*contact.xy/max(.02,contact.w);
+          vec4 sampleNear=texture2D(reflection,closeUV);
+          float border=max(abs(closeUV.x-.5),abs(closeUV.y-.5));
+          nearby=(1.-sampleNear.a)*(1.-smoothstep(.48,.5,border));
+          nearby*=1.-smoothstep(10.,15.,distanceEye);
+          reflected=mix(reflected,sampleNear.rgb,nearby);
+        }
         float fresnel=.022+.978*pow(1.-grazes,4.76);
         float cosR=sat(dot(r,sun));
         float spark=pow(cosR,2376.);
@@ -85,6 +98,7 @@ export const waterGLSL =
         reflected=mix(reflected,sky,scatter*(.29-.18*shore));
         float reflectionWeight=.049+.91*fresnel*(1.-.514*hidden);
         vec3 color=sqrt(mix(transmitted*transmitted,reflected*reflected,reflectionWeight));
+        color*=1.-.216*nearby;
         vec3 glitter=mix(vec3(1.,.927,.742),vec3(1.,.728,.467),shore);
         color+=glitter*((spark*1.58+sparkle*.126)*(.16+.874*mix(light,1.,shore)));
 

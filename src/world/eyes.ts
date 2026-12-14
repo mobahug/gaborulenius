@@ -8,7 +8,7 @@ import type { Wildlife } from "./resources";
 type Species = Wildlife | "manta" | "swift";
 const sockets: Partial<Record<Species, Vector4>> = {
   swift: new Vector4(0.1455, 0.0169, 0.0085, 0.0076),
-  manta: new Vector4(0.33, 0.024, 0.0149, 0.0135),
+  manta: new Vector4(0.33, 0.016, 0.0113, 0.0105),
   humpback: new Vector4(0.53631, 0.14723, 0.01156, 0.00979),
   dolphin: new Vector4(0.70488, -0.03325, 0.01269, 0.00871),
   turtle: new Vector4(0.90609, 0.41189, 0.02636, 0.01694),
@@ -60,7 +60,7 @@ export const eyeVertex = `
     vSocket=(position.zy-socket.xy)/socket.zw;
     vFace=1.;
     #if defined(MANTA)
-      vFace=step(2.5,kind)*smoothstep(.2,.216,abs(position.x));
+      vFace=(1.-step(.5,abs(kind-3.)))*smoothstep(.214,.221,abs(position.x));
     #elif defined(SWIFT)
       vFace=1.-step(.5,info);
     #elif defined(TURTLE)

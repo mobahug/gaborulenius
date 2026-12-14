@@ -4,6 +4,7 @@ import {
   Mesh,
   Quaternion,
   Sphere,
+  type Vector2,
   Vector3,
   type PerspectiveCamera,
   type Scene,
@@ -14,11 +15,12 @@ import { frogCall, type Frame } from "../scene/timeline";
 import { animalMaterial } from "./animal-material";
 import { nearPost } from "./bridge";
 import type { Environment } from "./core";
+import { foraging, foragingYaw } from "./foraging";
 import { leafShader } from "./leaf-material";
 import { Branches, surface } from "./mesh";
 import { approach, interest, newPress } from "./observe";
 import type { Resources } from "./resources";
-import { animateRig } from "./rig";
+import { animateRig, articulated } from "./rig";
 import { bank } from "./terrain";
 import { wood } from "./wood";
 
@@ -85,6 +87,7 @@ export function frog(
   camera: PerspectiveCamera,
 ) {
   const pad = landingPlant(scene, env, res);
+  const hunt = foraging(scene, env);
   const animal = new Group();
   animal.name = "Dart frog";
   animal.scale.setScalar(size);
@@ -92,25 +95,35 @@ export function frog(
   animal.position.copy(post);
   animal.position.y += sole;
   scene.add(animal);
-  let pose: ((t: number, gaze: number, swell: number) => void) | undefined;
+  let pose:
+    | ((
+        t: number,
+        gaze: number,
+        pitch: number,
+        swell: number,
+        toes: Vector2,
+      ) => void)
+    | undefined;
   res.rig("frog", ({ scene: rig, clip, skin }) => {
     const model = rig.getObjectByProperty("isSkinnedMesh", true) as SkinnedMesh;
-    model.material = animalMaterial(skin, "frog", env);
+    const material = animalMaterial(skin, "frog", env);
+    model.material = material;
     model.boundingSphere = new Sphere(new Vector3(), 1.18);
     animal.add(rig);
     const head = rig.getObjectByName("Head")!,
       throat = rig.getObjectByName("Throat")!;
-    const keyed = head.quaternion.clone();
-    const neck = new Quaternion(),
-      vertical = new Vector3(0, 1, 0);
-    const sample = animateRig(rig, clip);
-    pose = (phase, gaze, swell) => {
-      // Restore the keyed joint before applying the next additive glance.
-      // AnimationMixer skips writes when adjacent keys are identical.
-      head.quaternion.copy(keyed);
+    // The Blender body bone points along the back. Convert the upright
+    // axis to its frame before yawing the neck, so the eyes stay level.
+    const neck = new Quaternion();
+    const vertical = new Vector3(0, 1, 0).applyQuaternion(
+      head.parent!.quaternion.clone().invert(),
+    );
+    const sample = articulated(rig, animateRig(rig, clip), ["Head"]);
+    pose = (phase, gaze, pitch, swell, toes) => {
       sample(phase === 1 ? 0 : phase);
-      keyed.copy(head.quaternion);
       head.quaternion.premultiply(neck.setFromAxisAngle(vertical, gaze));
+      head.rotateX(pitch);
+      material.uniforms.toeLift.value.copy(toes);
       throat.scale.set(1 + 0.73 * swell, 1 + swell, 1 + 0.88 * swell);
     };
   });
@@ -130,7 +143,10 @@ export function frog(
   return (f: Frame) => {
     if (!pose) return;
     animal.visible = f.p < 0.64;
-    if (!animal.visible) return;
+    if (!animal.visible) {
+      hunt(f.time, false, 0, 0);
+      return;
+    }
     const t = f.time;
     const dt = t - stamp;
     stamp = t;
@@ -197,7 +213,7 @@ export function frog(
 
     const outward = Math.atan2(leaf.x - post.x, leaf.z - post.z);
     const heading = home ? outward - Math.PI : outward;
-    const resting = home ? 0.557 : -0.557;
+    const resting = home ? foragingYaw : -foragingYaw;
     const turn = smooth(0.008, 0.225, age);
     const settle =
       0.52 * smooth(0.157, 0.468, sinceTouch) +
@@ -214,10 +230,27 @@ export function frog(
       0.317 *
       frogCall(voice) *
       (0.668 + 0.332 * smooth(0, 0.098, Math.abs(voice - 0.326)));
+    const onPost = home && settled && !f.still;
+    const alarm = home
+      ? 1 - smooth(0.41, 1.36, sinceTouch)
+      : smooth(0, 0.28, age);
+    const prey = hunt(
+      t,
+      true,
+      onPost ? (1 - attention) * smooth(0.432, 0.899, voice) : 0,
+      alarm,
+    );
     const gaze =
-      (home ? -1 : 1) * 0.243 * attention +
-      0.062 * Math.sin(0.873 * t) +
-      0.031 * Math.sin(t * 3.6);
-    pose(leapPose(age, flight), calm * gaze, calm * (breathe + call));
+      (home ? -1 : 1) * 0.295 * attention +
+      prey.yaw +
+      0.052 * Math.sin(0.873 * t) +
+      0.019 * Math.sin(t * 3.6);
+    pose(
+      leapPose(age, flight),
+      calm * gaze,
+      calm * (prey.pitch + 0.102 * attention),
+      calm * (breathe + call),
+      prey.toes,
+    );
   };
 }

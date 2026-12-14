@@ -67,21 +67,43 @@ export function hummingbirds(
         const age = time - startled;
         const flee = smooth(0, 0.419, age) * (1 - smooth(0.756, 2.38, age));
         const avoid = 1 - smooth(0.684, 1.847, Math.abs(distance));
-        const clock = time / (2.91 + 0.217 * (i % 3)) + 0.211 + 1.754 * i;
+        // Keep a familiar circuit with variable feeding time at each
+        // flower. The clock is strictly increasing, even between visits.
+        const lap = time / (2.91 + 0.217 * (i % 3)) + 0.211 + 1.754 * i;
+        const clock =
+          lap + 0.068 * Math.sin(1.34 * lap) + 0.036 * Math.sin(2.237 * lap);
         const u = mod(clock);
         const j = Math.floor(clock) % flowers.length;
         const current = flowers[j],
           next = flowers[(j + 1) % flowers.length];
-        // Two probes followed by a backwards lift, then a short crossing
-        // between blooms. On leaving the last one, circle out into the path.
-        const sip = visit(u, 0.059, 0.325) + visit(u, 0.329, 0.539);
-        const across = smooth(0.568, 0.996, u);
+        // Some visits include a second sip before reversing out.
+        const timing = Math.sin(2.461 * Math.floor(clock) + 0.847 * i);
+        const doubleSip = timing > -0.34;
+        const first = visit(
+          u,
+          0.052,
+          doubleSip ? 0.32 + 0.026 * timing : 0.511 + 0.167 * timing,
+        );
+        const again = doubleSip
+          ? visit(u, 0.367 + 0.021 * timing, 0.561 + 0.015 * timing)
+          : 0;
+        const sip = first + again;
+        const departure = doubleSip
+          ? 0.597 + 0.035 * timing
+          : 0.508 + 0.05 * timing;
+        const across = smooth(departure, 0.994, u);
         const lift = Math.sin(across * Math.PI);
         const loop = j === flowers.length - 1 ? lift : 0;
         const dart = loop + 0.794 * flee;
         const phase = time * (1.79 + 0.092 * i) + i;
         const free = 1 - sip;
         const drift = free * (0.069 + 0.022 * Math.sin(phase * 3.14));
+        // Back away from the lip before turning. Brake over the next
+        // bloom, with the bill already aimed into its throat.
+        const retreat =
+          smooth(departure - 0.091, departure + 0.091, u) *
+          (1 - smooth(0.686, 0.856, u));
+        const brake = smooth(0.618, 0.861, u) * (1 - smooth(0.89, 0.998, u));
         const tap = 0.013 * Math.sin(phase * 6.74);
         const hover = lift + 0.47 * alarm + flee;
         const scale = span * (1 - smooth(18.9, 25, distance));
@@ -89,13 +111,15 @@ export function hummingbirds(
         bird.rotation.set(
           0.313 +
             0.231 * sip +
+            0.095 * brake +
             0.069 * Math.sin(phase * 2.47) -
             0.203 * hover +
             0.023 * Math.sin(phase * 6),
           side *
             (-1.535 +
               0.105 * Math.sin(phase * 0.93) +
-              0.33 * lift +
+              0.33 * lift -
+              0.195 * retreat +
               1.373 * dart),
           side *
             (0.047 * Math.cos(phase * 4.631) +
@@ -110,6 +134,7 @@ export function hummingbirds(
         bird.position.x +=
           side *
           (drift +
+            0.072 * retreat +
             0.204 * lift +
             0.54 * loop +
             0.125 * alarm +
@@ -133,6 +158,11 @@ export function hummingbirds(
             .copy(bill)
             .applyQuaternion(bird.quaternion)
             .multiplyScalar(scale),
+        );
+        bird.material.uniforms.flight.value = Math.max(
+          brake,
+          0.72 * retreat,
+          0.86 * flee,
         );
         bird.material.uniforms.beat.value =
           time * beat + 0.624 * Math.sin(phase * 4.111);

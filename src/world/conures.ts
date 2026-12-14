@@ -9,6 +9,7 @@ import {
 import { mix, smooth } from "../lib/math";
 import type { Frame } from "../scene/timeline";
 import { animalMaterial } from "./animal-material";
+import { birdGaze } from "./perched-response";
 import { handrail } from "./bridge";
 import { flightFeathers, wingSurface } from "./flight-feathers";
 import type { Environment, Update } from "./core";
@@ -142,6 +143,7 @@ export function conures(
           body.rotation.x =
             0.718 * fly + 0.063 * crouch + 0.018 * Math.sin(t * 2.273);
           body.material.uniforms.beat.value = t;
+          birdGaze(body.material.uniforms.gaze.value, t * 1.235, phase, aware);
           body.material.uniforms.blink.value = birdBlink(f.time, phase, local);
           body.material.uniforms.attention.value =
             -Math.sign(group.position.x) * aware * (1 - fly);

@@ -38,6 +38,9 @@ float occlusion(vec2 uv,float depth){
   vec2 dir=vec2(cos(phase*6.283),sin(phase*6.283));
   vec2 extent=spread/(2.*depth*lens);
   float shade=0.;
+  #ifdef AIR
+    float wildlife=blockedSky(centre,dir);
+  #endif
   for(int i=0;i<12;i++){
     float u=(float(i)+.55)/12.;
     vec2 sampleUv=uv+dir*extent*u*u;
@@ -48,22 +51,26 @@ float occlusion(vec2 uv,float depth){
     shade+=h*sat(1.-dist/(spread*spread));
     dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
   }
-  return min(.58,shade*.18)*(1.-smoothstep(14.,32.,depth));
+  float nearby=min(.58,shade*.18)*(1.-smoothstep(14.,32.,depth));
+  #ifdef AIR
+    nearby+=wildlife*(1.-nearby);
+  #endif
+  return nearby;
 }
 varying vec2 corner;
 void main(){
   vec2 uv=corner*.5+.5;
   float depth=metres(texture2D(zbuffer,uv).r);
-  float sunbeam=0.;
+  vec2 incident=vec2(0.);
   #ifdef AIR
-    if(dark<.1)sunbeam=scatter(uv,depth);
+    if(dark<.1)incident.x=scatter(uv,depth);
   #else
     // The abyss still has ambient light. Fade the shafts before skipping
     // their samples so the final few percent cannot flash on either side.
     float shafts=1.-smoothstep(.939,.999,dark);
-    if(shafts>0.)sunbeam=scatter(uv,depth)*shafts;
+    if(shafts>0.)incident=scatter(uv,depth)*shafts;
   #endif
-  gl_FragColor=vec4(sunbeam,depthKey(depth),occlusion(uv,depth),1.);
+  gl_FragColor=vec4(incident.x,depthKey(depth),occlusion(uv,depth),incident.y);
 }
 `;
 
@@ -73,22 +80,22 @@ export const resolveGLSL =
   opticsGLSL +
   `
 uniform sampler2D shafts,envColor;
-vec2 sampleContact(vec3 s,float key,float weight){
+vec2 sampleContact(vec4 s,float key,float weight){
   float w=weight*max(0.,1.-21.*abs(key-s.y));
   return vec2(s.z*w,w);
 }
-vec2 illumination(vec2 uv,float depth){
+vec3 illumination(vec2 uv,float depth){
   vec2 stepSize=.937/vec2(textureSize(shafts,0));
-  vec3 c=texture2D(shafts,uv).rgb;
-  vec3 a=texture2D(shafts,uv+vec2(stepSize.x,0.)).rgb;
-  vec3 b=texture2D(shafts,uv-vec2(stepSize.x,0.)).rgb;
-  vec3 f=texture2D(shafts,uv+vec2(0.,stepSize.y)).rgb;
-  vec3 g=texture2D(shafts,uv-vec2(0.,stepSize.y)).rgb;
+  vec4 c=texture2D(shafts,uv);
+  vec4 a=texture2D(shafts,uv+vec2(stepSize.x,0.));
+  vec4 b=texture2D(shafts,uv-vec2(stepSize.x,0.));
+  vec4 f=texture2D(shafts,uv+vec2(0.,stepSize.y));
+  vec4 g=texture2D(shafts,uv-vec2(0.,stepSize.y));
   float key=depthKey(depth);
   vec2 contact=sampleContact(c,key,2.4)+sampleContact(a,key,1.)+sampleContact(b,key,1.)
                +sampleContact(f,key,1.)+sampleContact(g,key,1.);
-  float light=c.r*.39+(a.r+b.r+f.r+g.r)*.1525;
-  return vec2(light,contact.x/(.25+contact.y));
+  vec2 beam=c.ra*.39+(a.ra+b.ra+f.ra+g.ra)*.1525;
+  return vec3(beam.x,contact.x/(.25+contact.y),beam.y);
 }
 
 // Limit subpixel shimmer on ropes and fern edges. Defocus grows with

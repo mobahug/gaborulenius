@@ -1,14 +1,7 @@
 import { drawShadow, shadowTarget, type ShadowRenderer } from "./shadow-map";
-import {
-  OrthographicCamera,
-  DoubleSide,
-  Mesh,
-  MeshDepthMaterial,
-  Matrix4,
-  Scene,
-  Vector3,
-} from "three";
+import { OrthographicCamera, Mesh, Matrix4, Scene, Vector3 } from "three";
 import { type Environment } from "./core";
+import { contactLayer, skylight, skylightGLSL } from "./skylight";
 
 export const lightingGLSL = `
 uniform mat4 solarTransform;
@@ -82,6 +75,7 @@ export function shadows(
   compact = innerWidth < 700,
 ) {
   const dynamic = shadowTarget(compact ? 960 : 1280);
+  const sky = skylight(renderer, env, compact);
   return (scene: Scene, dusk: boolean) => {
     const geometry = shadowTarget(dusk ? 884 : compact ? 1536 : 1920);
     const radius = dusk ? 15 : 19;
@@ -107,6 +101,7 @@ export function shadows(
     scene.traverse((item) => {
       if (!(item instanceof Mesh)) return;
       const name = item.material.name;
+      if (name === "wildlife") item.layers.enable(contactLayer);
       if (name === "geology" || (name === "timber" && item.parent === scene))
         item.layers.enable(staticLayer);
       if (name === "wildlife" || (name === "timber" && item.parent !== scene))
@@ -115,13 +110,8 @@ export function shadows(
 
     // The full-resolution batches are still intact before the first
     // visibility pass. Draw the terrain only once, while loading.
-    const depthOnly = new MeshDepthMaterial({
-      side: DoubleSide,
-      colorWrite: false,
-    });
     light.layers.set(staticLayer);
-    drawShadow(renderer, env, scene, light, geometry, depthOnly);
-    depthOnly.dispose();
+    drawShadow(renderer, env, scene, light, geometry, "static");
     light.layers.set(canopyLayer);
     return () => {
       env.solarTransform.value.copy(transform);
@@ -129,6 +119,7 @@ export function shadows(
       env.canopyAtlas.value = null;
       drawShadow(renderer, env, scene, light, dynamic);
       env.canopyAtlas.value = dynamic.depthTexture;
+      sky(scene);
     };
   };
 }
@@ -157,7 +148,8 @@ float scatter(vec2 uv,float depth){
   }
   return lit*len/624.;
 }
-`;
+` +
+  skylightGLSL;
 export const airGLSL =
   lightingGLSL +
   `

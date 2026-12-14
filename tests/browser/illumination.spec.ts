@@ -1,14 +1,11 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { commonGLSL } from "../../src/world/core";
 import { seaLighting } from "../../src/world/sea";
+import { scatterGLSL } from "../../src/world/underwater";
 
-// Exercise the GLSL on the GPU with two known intensities of surface light.
-// A normal-map ripple faces the sun even on the body's lower flank. It
-// must never let a bright caustic leak onto that part of the animal.
-test("only the top of a swimmer catches moving surface light", async ({
-  page,
-}) => {
-  const [belly, flank, back, occluded] = await page.evaluate((lighting) => {
+async function probe(page: Page, fragment: string) {
+  return page.evaluateHandle((lighting) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const gl = canvas.getContext("webgl2")!;
@@ -31,14 +28,7 @@ test("only the top of a swimmer catches moving surface light", async ({
       `#version 300 es
       precision highp float;
       #define texture2D texture
-      #define SWIMMER 1
-      #define HUMPBACK 1
-      uniform vec3 shape,cameraPosition;
-      out vec4 colour;
-      ${lighting}
-      void main(){
-        colour=vec4(litWater(vec3(.216),vec3(0.,-5.,-20.),sun,.67,1.,shape),1.);
-      }`,
+      ${lighting}`,
     );
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS))
@@ -48,8 +38,63 @@ test("only the top of a swimmer catches moving surface light", async ({
     gl.uniform1f(location("place"), 4);
     gl.uniform3f(location("sun"), 0.6, 0.8, 0);
     gl.uniform3f(location("cameraPosition"), 0, -5, -19.5);
+
+    const pixel = new Uint8Array(4);
+    function intensity() {
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      if (gl.getError() !== gl.NO_ERROR)
+        throw new Error("Lighting probe failed");
+      return pixel[0] + pixel[1] + pixel[2];
+    }
+
+    return { gl, location, intensity };
+  }, fragment);
+}
+
+// Exercise the GLSL on the GPU with two known intensities of surface light.
+// A normal-map ripple faces the sun even on the body's lower flank. It
+// must never let a bright caustic leak onto that part of the animal.
+test("only the top of a swimmer catches moving surface light", async ({
+  page,
+}) => {
+  const sample = await probe(
+    page,
+    `      #define SWIMMER 1
+      #define HUMPBACK 1
+      uniform vec3 shape,cameraPosition;
+      out vec4 colour;
+      ${commonGLSL + seaLighting}
+      void main(){
+        colour=vec4(litWater(vec3(.216),vec3(0.,-5.,-20.),sun,.67,1.,shape),1.);
+      }`,
+  );
+  const {
+    body: [belly, flank, back, occluded],
+    contact,
+    distant,
+    open,
+  } = await sample.evaluate(({ gl, location, intensity }) => {
     gl.uniform1i(location("reefDepth"), 1);
     gl.uniform1i(location("swimmerDepth"), 1);
+    gl.uniform1f(location("swimmerTexel"), 0.024);
+    gl.uniform1i(location("swimmerBlockers"), 2);
+    // A subpixel swimmer covers half a filtered footprint. Keep its
+    // distance fixed while the receiver moves from contact into penumbra.
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      1,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array([64, 128, 0, 255]),
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     const texture = gl.TEXTURE_2D;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(texture, gl.createTexture());
@@ -65,7 +110,6 @@ test("only the top of a swimmer catches moving surface light", async ({
     gl.texStorage2D(texture, 1, gl.RGBA8, 1, 1);
     gl.texParameteri(texture, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 
-    const pixel = new Uint8Array(4);
     function brightness(red: number) {
       gl.texSubImage2D(
         texture,
@@ -78,11 +122,8 @@ test("only the top of a swimmer catches moving surface light", async ({
         gl.UNSIGNED_BYTE,
         new Uint8Array([red, 128, 128, 255]),
       );
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-      if (gl.getError() !== gl.NO_ERROR)
-        throw new Error("Lighting probe failed");
-      return pixel[0] + pixel[1] + pixel[2];
+
+      return intensity();
     }
     const result = [
       [-1, 0],
@@ -100,12 +141,62 @@ test("only the top of a swimmer catches moving surface light", async ({
       gl.uniform3f(location("shape"), x, up, 0);
       return [brightness(0), brightness(180)];
     });
+    const contact = brightness(180);
+    const translate = new Float32Array(16);
+    translate[14] = 0.146;
+    gl.uniformMatrix4fv(location("swimmerProjection"), false, translate);
+    const distant = brightness(180);
+    translate[12] = 1.01;
+    gl.uniformMatrix4fv(location("swimmerProjection"), false, translate);
+    const open = brightness(180);
     gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return result;
-  }, commonGLSL + seaLighting);
+    return { body: result, contact, distant, open };
+  });
   expect(belly[0]).toBeGreaterThan(0);
   expect(belly[0]).toEqual(belly[1]);
   expect(flank[0]).toEqual(flank[1]);
   expect(back[1] - back[0]).toBeGreaterThan(90);
   expect(occluded[1]).toBeLessThan(back[1] * 0.65);
+  expect(contact).toBeLessThan(distant - 30);
+  expect(distant).toBeLessThan(open - 30);
+  expect(open).toEqual(back[1]);
+});
+
+test("a swimmer casts a soft shadow in sunlit open water without darkening the abyss", async ({
+  page,
+}) => {
+  const sample = await probe(
+    page,
+    `
+    ${commonGLSL + scatterGLSL}
+    uniform vec2 column;
+    out vec4 colour;
+    void main(){
+      vec3 ray=normalize(vec3(.16,.18,-1.));
+      vec3 water=vec3(.21,.42,.53);
+      colour=vec4(oceanLight(water,column.x,ray,vec3(0.,-13.,0.),.53,column.y),1.);
+    }`,
+  );
+  const [sun, shade, near, short, dark, deep] = await sample.evaluate(
+    ({ gl, location, intensity }) => {
+      const values = [
+        [18, 0, 0],
+        [18, 0.24, 0],
+        [0.025, 0, 0],
+        [0.025, 0.24, 0],
+        [18, 0, 1],
+        [18, 0.24, 1],
+      ].map(([distance, shadow, night]) => {
+        gl.uniform2f(location("column"), distance, shadow);
+        gl.uniform1f(location("dark"), night);
+        return intensity();
+      });
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return values;
+    },
+  );
+  expect(shade).toBeLessThan(sun - 28);
+  expect(shade).toBeGreaterThan(sun * 0.55);
+  expect(Math.abs(short - near)).toBeLessThan(3);
+  expect(dark).toEqual(deep);
 });

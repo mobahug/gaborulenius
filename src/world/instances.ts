@@ -116,6 +116,7 @@ export class Instances {
       .setPosition(x, y, z);
     this.transforms.push(matrix);
     this.colors.push(new Color(r, g, b));
+    return matrix;
   }
   // Orient the base of a small object to the face it rests on.
   align(

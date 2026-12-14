@@ -3,8 +3,36 @@ import { MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
 import { hostAnemones, anemonePair } from "../../src/world/anemones";
 import { environment } from "../../src/world/core";
 import { dive } from "../../src/world/sea";
+import { floor } from "../../src/world/seabed";
 import { shelf } from "../../src/world/shelf";
 import type { Frame } from "../../src/scene/timeline";
+
+test("the deep reef is supported all the way down without stretching the surface stones into spikes", () => {
+  const transforms = shelf([], new MeshBasicMaterial()).flatMap(
+    ({ batch }) => batch.transforms,
+  );
+  const x = -3.99,
+    z = -19.35,
+    top = -5.21;
+  const layers: [number, number][] = [];
+  let tallest = 0;
+  for (const transform of transforms) {
+    const center = new Vector3().setFromMatrixPosition(transform);
+    const scale = new Vector3().setFromMatrixScale(transform);
+    tallest = Math.max(tallest, scale.y / Math.max(scale.x, scale.z));
+    if (
+      Math.hypot(center.x - x, center.z - z) <
+      0.5 * Math.min(scale.x, scale.z)
+    )
+      layers.push([center.y - scale.y, center.y + scale.y]);
+  }
+  expect(tallest).toBeLessThan(1.6);
+  let surface = floor(x, -z);
+  for (const [low, high] of layers.sort(([a], [b]) => a - b)) {
+    if (low <= surface) surface = Math.max(high, surface);
+  }
+  expect(surface).toBeGreaterThanOrEqual(top - 0.01);
+});
 
 function homeSites() {
   const rocks = shelf([], new MeshBasicMaterial()).map((p) => p.batch);

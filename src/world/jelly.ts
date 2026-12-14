@@ -1,5 +1,7 @@
 import {
-  AdditiveBlending,
+  CustomBlending,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   DoubleSide,
   Mesh,
   type PerspectiveCamera,
@@ -62,14 +64,16 @@ export function medusae(scene: Scene, camera: PerspectiveCamera) {
       transparent: true,
       side: DoubleSide,
       depthWrite: false,
-      blending: AdditiveBlending,
+      // Emit light while attenuating the glow behind translucent tissue.
+      blending: CustomBlending,
+      blendSrc: OneFactor,
+      blendDst: OneMinusSrcAlphaFactor,
       vertexShader: jellyVertex,
       fragmentShader: jellyFragment,
     });
     mat.forceSinglePass = true;
     const m = new Mesh(!i || entry[3] > 2.5 ? close : distant, mat);
     m.renderOrder = 1;
-    m.frustumCulled = false;
     scene.add(m);
     return { m, uniforms, flash: -10, phase: 0 };
   });

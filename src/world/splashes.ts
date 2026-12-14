@@ -148,7 +148,7 @@ export function splashes(env: Environment) {
     advance(time);
     rings[index].set(x, z, time, strength);
     index = (index + 1) % capacity;
-    pond.press(x, z, 0.063 + 0.054 * strength, 0.035 * strength);
+    pond.impact(x, z, strength);
     until = time + 2.94;
   };
   const touch = disturbances(

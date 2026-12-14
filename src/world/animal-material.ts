@@ -1,6 +1,6 @@
 import { eyeSettings, eyeVaryings, eyeVertex, eyeFragment } from "./eyes";
 import { coverFragment } from "./detail";
-import { DoubleSide, ShaderMaterial } from "three";
+import { DoubleSide, ShaderMaterial, Vector2 } from "three";
 import { commonGLSL, detailGLSL, type Environment } from "./core";
 import { placeGLSL } from "./instances";
 import type { Specimen, Wildlife } from "./resources";
@@ -11,6 +11,7 @@ import { seaLighting } from "./sea";
 // deformation and lighting code runs for that species.
 const animalGLSL = `
 uniform float attention,flight,call;
+uniform vec2 gaze;
 mat2 turn(float a){float s=sin(a),c=cos(a);return mat2(c,s,-s,c);}
 void swim(inout vec3 p,inout vec3 n,float t){
   float side=sign(p.x);
@@ -29,7 +30,14 @@ void swim(inout vec3 p,inout vec3 n,float t){
 }
 void hover(inout vec3 p,inout vec3 n,float t){
   float side=sign(p.x);
-  float wingWeight=smoothstep(.143,.208,abs(p.x));
+  // Open the tail into a fan to brake after a backwards departure.
+  float fan=flight*(1.-smoothstep(-.428,-.193,p.z));
+  vec2 tail=vec2(-.157,-.201);
+  p.yz=tail+turn(.327*fan)*(p.yz-tail);
+  n.yz=turn(.327*fan)*n.yz;
+  p.x*=1.+.342*fan;
+  n.x/=1.+.342*fan;
+  float wingWeight=smoothstep(.143,.208,abs(p.x)) * smoothstep(-.144,-.099,p.z);
   float arm=smoothstep(.11,.714,abs(p.x));
   vec3 shoulder=vec3(side*.119,.119,.034);
   // A hummingbird reverses its wrist on each sweep. Flex the primaries
@@ -47,9 +55,8 @@ void hover(inout vec3 p,inout vec3 n,float t){
 }
 void glance(inout vec3 p,inout vec3 n,float t){
   float head=smoothstep(.198,.309,p.y);
-  float study=smoothstep(-.23,.27,sin(t*.83+.85*sin(t*.643)));
-  float angle=head*(.257*(study-.5)+.158*sin(t*.713)+.063*sin(t*1.971)+.54*attention);
-  float tilt=head*(.047*sin(t*1.427)+.087*attention-.128*call);
+  float angle=head*(gaze.x+.021*sin(t*.713)+.54*attention);
+  float tilt=head*(gaze.y+.019*sin(t*1.427)+.087*attention-.128*call);
   vec2 pivot=vec2(.016,.313);
   p.xy=turn(tilt)*(p.xy-pivot)+pivot;
   n.xy=turn(tilt)*n.xy;
@@ -79,12 +86,14 @@ export function animalMaterial(
     uniforms: {
       ...env,
       ...socket,
+      ...(kind === "frog" ? { toeLift: { value: new Vector2() } } : {}),
       fur: { value: skin.color },
       bump: { value: skin.normal },
       beat: { value: 0 },
       call: { value: 0 },
       golden: { value: 0 },
       attention: { value: 0 },
+      gaze: { value: new Vector2() },
       blink: { value: 0 },
       flight: { value: 0 },
     },
@@ -106,6 +115,9 @@ export function animalMaterial(
     varying vec2 coord;
     varying float variation;
     uniform float beat;
+    #if defined(FROG)
+      uniform vec2 toeLift;
+    #endif
     #if defined(SARDINE) || defined(HUMMINGBIRD)
       varying vec3 local;
     #endif
@@ -119,6 +131,16 @@ export function animalMaterial(
       #if defined(USE_INSTANCING_COLOR) && !defined(BRAIN)
         variation=instanceColor.r;
         t=instanceColor.g;
+      #endif
+      #if defined(FROG)
+        // The leap rig drives whole feet. Curl only the long hind toe
+        // in bind space, keeping the other pads in contact with the post.
+        float toe=smoothstep(.63,.699,abs(p.x))*smoothstep(-.332,-.214,p.z)
+                 *(1.-smoothstep(-.04,.024,p.z))*(1.-smoothstep(-.76,-.654,p.y));
+        mat2 curl=turn(-toe*(p.x<0.?toeLift.x:toeLift.y));
+        vec2 joint=vec2(-.786,-.299);
+        p.yz=joint+curl*(p.yz-joint);
+        n.yz=curl*n.yz;
       #endif
       #if defined(USE_SKINNING)
         vec3 transformed=p, objectNormal=n;
@@ -135,9 +157,9 @@ export function animalMaterial(
         p.yz+=(vec2(-.165,.007)-p.yz)*feet*flight*.891;
         float head=smoothstep(.133,.306,p.y+.314*p.z);
         vec2 axis=vec2(.218,.192);
-        float pitch=(-.624*flight+.123*sin(2.42*t+.584))*head;
+        float pitch=(-.624*flight+gaze.y*(1.-flight))*head;
         p.yz=axis+turn(pitch)*(p.yz-axis); n.yz=turn(pitch)*n.yz;
-        float angle=head*((1.-.951*flight)*(.257*sin(t*1.471)+.19*cos(t*2.39)+.092*sin(t*5.19))+.441*attention);
+        float angle=head*((1.-.951*flight)*(1.392*gaze.x+.038*sin(t*2.39))+.441*attention);
         p.xz=turn(angle)*(p.xz-vec2(0.,.179))+vec2(0.,.179);
         n.xz=turn(angle)*n.xz;
         p.x+=.037*sin(2.571*t)*(1.-smoothstep(-.439,-.147,p.z));
@@ -145,10 +167,10 @@ export function animalMaterial(
         hover(p,n,t);
       #elif defined(TOUCAN)
         float head=smoothstep(.081,.24,p.y);
-        float angle=head*(.193*sin(t*.741)+.064*cos(t*3.)+.477*attention);
+        float angle=head*(.829*gaze.x+.013*cos(t*3.)+.477*attention);
         p.xz=turn(angle)*(p.xz-vec2(0.,-.073))+vec2(0.,-.073);
         n.xz=turn(angle)*n.xz;
-        float nod=head*(.069*cos(t*2.15)+.058*sin(t*1.275)-.163*call);
+        float nod=head*(gaze.y+.023*sin(t*1.275)-.163*call);
         p.yz=turn(nod)*(p.yz-vec2(.212,-.084))+vec2(.212,-.084);
         n.yz=turn(nod)*n.yz;
       #elif defined(BRAIN)
@@ -190,7 +212,14 @@ export function animalMaterial(
         uniform float golden;
       #endif
       void main(){
-        if(baking){gl_FragColor=vec4(0.);return;}
+        if(baking){
+          #ifdef SWIMMER
+            gl_FragColor=blocker();
+          #else
+            gl_FragColor=vec4(0.);
+          #endif
+          return;
+        }
         cover();
         vec3 n=normalize(vN);
         vec3 c=texture2D(fur,coord).rgb;
@@ -300,7 +329,7 @@ export function animalMaterial(
           #elif defined(BUTTERFLYFISH)
             c=mix(c,vec3(dot(c,vec3(.29,.596,.114))),.126)*vec3(1.011,.928,.916);
           #elif defined(PARROTFISH)
-            c*=mix(vec3(.783,.784,.737),vec3(.951,.897,.975),variation);
+            c*=mix(vec3(.976,1.014,.96),vec3(1.072,1.05,1.144),variation);
           #elif defined(IDOL)
             c*=vec3(.94,.926,.871);glare=.575;
           #endif

@@ -1,5 +1,6 @@
 import { coverFragment } from "./detail";
 import {
+  Vector3,
   Mesh,
   type Scene,
   ShaderMaterial,
@@ -115,6 +116,66 @@ function surfaceMaterial(env: Environment, res: Resources, rubble = false) {
   });
 }
 
+// Two low outcrops in the sandy channel. Aim the grazers at the highest
+// vertex of each transformed rock rather than the centre of its bounds.
+export function feedingRocks(debris: Instances) {
+  const vertices = debris.geo.attributes.position;
+  const point = new Vector3();
+  const sites = [
+    [10.76, 0.427, 0.72],
+    [15.28, 0.016, -1.774],
+  ];
+  const targets = sites.map(([s, offset, yaw]) => {
+    const x = channel(s) + offset;
+    const transform = debris.put(
+      x,
+      floor(x, s) - 0.012,
+      -s,
+      0.316,
+      0.128,
+      0.241,
+      yaw,
+      0,
+      0,
+      1.874,
+      2.073,
+      1.753,
+    );
+    const top = new Vector3(0, -Infinity, 0);
+    for (let i = 0; i < vertices.count; i++) {
+      point.fromBufferAttribute(vertices, i).applyMatrix4(transform);
+      if (point.y > top.y) top.copy(point);
+    }
+    return top;
+  });
+  for (const [s, offset, yaw] of sites) {
+    const x = channel(s) + offset;
+    for (const [a, r] of [
+      [yaw, 0.129],
+      [yaw + 0.651, 0.076],
+      [yaw + 3.691, 0.084],
+    ]) {
+      const xx = x + 0.318 * Math.cos(a),
+        ss = s + 0.293 * Math.sin(a);
+      debris.put(
+        xx,
+        floor(xx, ss) - 0.011,
+        -ss,
+        r,
+        0.613 * r,
+        0.938 * r,
+        -a,
+        0.125,
+        0.07,
+        1.796,
+        1.983,
+        1.816,
+      );
+    }
+  }
+  return targets;
+}
+
 export function seabed(
   scene: Scene,
   env: Environment,
@@ -169,10 +230,12 @@ export function seabed(
       );
     }
   }
-  const scatter = debris.passage(scene, eye, { maxDistance: 10 });
+  const grazing = feedingRocks(debris);
+  const scatter = debris.passage(scene, eye, { maxDistance: 15.23 });
   return {
     rock,
     debris,
+    grazing,
     draw(p: number) {
       floorMesh.visible = p < 4.34;
       scatter(p < 3.82);

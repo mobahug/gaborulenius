@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { dragonflies } from "../../src/world/fliers";
-import { InstancedMesh, Matrix4, Scene, PerspectiveCamera } from "three";
+import {
+  InstancedMesh,
+  Matrix4,
+  Scene,
+  PerspectiveCamera,
+  Vector3,
+} from "three";
 import type { Frame } from "../../src/scene/timeline";
 import { environment } from "../../src/world/core";
 import { WavePatch } from "../../src/world/wave-patch";
@@ -97,6 +103,67 @@ test("overlapping waves stay in world space while following the cursor across th
   expect(both.height(-0.5, 4)).toBe(0);
 });
 
+test("a strong first tap keeps its round profile and fractional leaf positions follow the same wave", () => {
+  const pond = new WavePatch();
+  const x = 0.25,
+    z = -47;
+  pond.impact(x, z, 1.42);
+  for (let i = 0; i < 8; i++) {
+    pond.step();
+    pond.upload();
+    const { data, width } = pond.uniforms.waveField.value.image;
+    const red = data![4 * ((width / 2) * width + width / 2)];
+    expect(red).toBeGreaterThan(0);
+    expect(red).toBeLessThan(255);
+    expect(pond.height(x, z + 3.471)).toBe(0);
+    const left = pond.height(x, z),
+      right = pond.height(x + 1 / 32, z);
+    expect(pond.height(x + 1 / 64, z)).toBeCloseTo((left + right) * 0.5, 6);
+  }
+});
+
+test("a tap in a moving wake has room for both displacements in the uploaded heights", () => {
+  const pond = new WavePatch();
+  const travel = 0.08;
+  // A fast sweep through the impact continues as the cavity closes.
+  for (let i = -2; i < 8; i++) {
+    if (i === 0) pond.impact(0, 0, 1.42);
+    else pond.stroke((i - 1) * travel, 0, i * travel, 0, 1 / 60);
+    pond.step();
+    pond.upload();
+    const { data, width } = pond.uniforms.waveField.value.image;
+    const red = data![4 * ((width / 2) * width + width / 2)];
+    expect(red).toBeGreaterThan(0);
+    expect(red).toBeLessThan(255);
+  }
+});
+
+test("a wake near the moving edge dissipates without a square of foam", () => {
+  const pond = new WavePatch();
+  pond.press(0.25, -47, 0.094, 0.035);
+  for (let frame = 1; frame <= 165; frame++) {
+    // A second touch moves the previous wave into the absorbing border.
+    if (frame === 25) pond.press(2.556, -47, 0.093, 0.027);
+    pond.step();
+  }
+
+  pond.upload();
+  const { data, width } = pond.uniforms.waveField.value.image;
+  const centre = pond.uniforms.waveCentre.value;
+  let crest = 0,
+    foam = 0;
+  for (let row = 1; row < width - 1; row++) {
+    for (let col = 1; col < width - 1; col++) {
+      const x = centre.x + (col / width - 0.5) * 7;
+      const z = centre.y + (row / width - 0.5) * 7;
+      crest = Math.max(crest, Math.abs(pond.height(x, z)));
+      foam = Math.max(foam, data![(row * width + col) * 4 + 3]);
+    }
+  }
+  expect(crest).toBeLessThan(0.002);
+  expect(foam).toBeLessThan(0.35 * 255);
+});
+
 test("low dragonflies lift when a ripple passes underneath, other insects stay on course", () => {
   const view = new PerspectiveCamera(65, 1.6, 0.01, 170),
     scene = new Scene();
@@ -116,7 +183,7 @@ test("low dragonflies lift when a ripple passes underneath, other insects stay o
     const f = { ...frame, time };
     walk(view, f, env);
     animate(f);
-    const bodies = scene.children[0] as InstancedMesh;
+    const bodies = scene.getObjectByName("Dragonflies") as InstancedMesh;
     const matrix = new Matrix4();
     return Array.from({ length: bodies.count }, (_, i) => {
       bodies.getMatrixAt(i, matrix);
@@ -129,4 +196,62 @@ test("low dragonflies lift when a ripple passes underneath, other insects stay o
   const delta = before.map((y, i) => after[i] - y);
   expect(Math.max(...delta)).toBeGreaterThan(0.1);
   expect(Math.max(...delta.slice(0, 2))).toBeLessThan(0.045);
+});
+
+test("a dragonfly settles with still wings, rides its leaf and leaves it when disturbed", () => {
+  const view = new PerspectiveCamera(65, 1.6, 0.01, 170),
+    scene = new Scene();
+  let crest = 0;
+  const animate = dragonflies(scene, view, env, (x, z) =>
+    x < 0 && z < -45 ? crest : 0,
+  );
+  const bodies = scene.getObjectByName("Dragonflies") as InstancedMesh;
+  const wings = scene.getObjectByName("Dragonfly wings") as InstancedMesh;
+  const leaves = scene.getObjectByName("Water lily pads") as InstancedMesh;
+  expect(leaves).toBeDefined();
+  const flight = wings.geometry.attributes.flight;
+  const body = new Matrix4(),
+    leaf = new Matrix4();
+  const feet = new Vector3(),
+    perch = new Vector3();
+  let resting = 0,
+    highest = -Infinity,
+    lowest = Infinity;
+  let left = false,
+    returned = false;
+  for (let i = 0; i < 60 * 28; i++) {
+    const f = {
+      time: i / 60,
+      p: 2.16,
+      pointerX: 0,
+      pointerY: 0,
+      activity: 0,
+      still: false,
+    };
+    walk(view, f, env);
+    animate(f);
+    leaves.getMatrixAt(0, leaf);
+    bodies.getMatrixAt(2, body);
+    feet.set(0, -0.107, 0.159).applyMatrix4(body);
+    perch.setFromMatrixPosition(leaf);
+    const spread = flight.getX(8);
+    if (crest) {
+      if (feet.y - perch.y > 0.13 && spread > 0.8) {
+        left = true;
+        crest = 0;
+      }
+    } else if (spread < 0.001) {
+      expect(feet.distanceTo(perch)).toBeLessThan(0.003);
+      if (left) {
+        returned = true;
+        break;
+      }
+      lowest = Math.min(lowest, feet.y);
+      highest = Math.max(highest, feet.y);
+      if (++resting > 150) crest = 0.02;
+    } else if (!left) resting = 0;
+  }
+  expect(highest - lowest).toBeGreaterThan(0.012);
+  expect(left).toBe(true);
+  expect(returned).toBe(true);
 });

@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import {
   type BufferGeometry,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  CustomBlending,
   Mesh,
   PerspectiveCamera,
   Scene,
@@ -42,6 +45,18 @@ function procession() {
   }
   return { bells, step };
 }
+
+test("translucent bells shade the glow behind them, without hiding the distant water", () => {
+  const { bells, step } = procession();
+  step(0.32);
+  for (const { material, geometry } of bells) {
+    expect(material.depthWrite).toBe(false);
+    expect(material.blending).toBe(CustomBlending);
+    expect(material.blendSrc).toBe(OneFactor);
+    expect(material.blendDst).toBe(OneMinusSrcAlphaFactor);
+    expect(geometry.boundingSphere?.center.length()).toBeLessThan(0.86);
+  }
+});
 
 test("a tap on a small bell in a crowded group only excites the nearer animal", () => {
   const { step } = procession();

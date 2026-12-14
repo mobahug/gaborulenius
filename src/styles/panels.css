@@ -55,6 +55,10 @@
   body:not(.read) dialog::backdrop {
     background: linear-gradient(110deg, #040f0dc9, #04141361 68%, #020b1030);
     backdrop-filter: blur(1.7px);
+    animation: veil 0.26s ease-out both;
+  }
+  body:not(.read) dialog[open] {
+    animation: arrive 0.285s cubic-bezier(0.15, 0.87, 0.55, 1) 0.097s both;
   }
   body:not(.read) dialog .close {
     color: var(--pine);
@@ -83,11 +87,18 @@
   }
   body:not(.read)[data-dialog] :is(#main, .masthead, .hud) {
     opacity: 0;
+    transition: opacity 0.13s ease-out;
   }
-  body:not(.read)[data-dialog] .tint {
-    visibility: hidden;
+  /* The chapter shade must cover the scene while the backdrop fades in.
+     Use the native open state so closing restores it in the same frame,
+     before the queued close event, even if the opening is interrupted. */
+  body:not(.read):has(dialog[open]) :is(.tint, .edges) {
+    transition: opacity 0.28s ease 0.18s;
   }
-  body:not(.read)[data-dialog] .edges {
+  body:not(.read):has(dialog[open]) .tint {
+    opacity: 0;
+  }
+  body:not(.read):has(dialog[open]) .edges {
     opacity: 0.68;
   }
   .route-links span {

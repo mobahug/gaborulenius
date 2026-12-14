@@ -216,6 +216,65 @@ test("a real tap sends both conures across the bridge at staggered times", () =>
   expect(second.position.z).toBeCloseTo(handrail(1, 11.86 - 0.713).z, 8);
 });
 
+test("a calf moves alongside the adult to glide, then falls back into active swimming", async () => {
+  const { res } = await rigFixture("dolphin");
+  const scene = new Scene(),
+    camera = new PerspectiveCamera();
+  const swim = dolphins(
+    scene,
+    res,
+    environment(),
+    camera,
+    new Swimmers(),
+    new WeakMap(),
+  );
+  const axis = new Vector3(),
+    relative = new Vector3(),
+    velocity = new Vector3(),
+    last = new Vector3();
+  for (const [index, p] of [
+    [0, 3.54],
+    [3, 5.46],
+  ]) {
+    const adult = scene.children[index],
+      calf = scene.children[index + 1];
+    const flukes = calf.getObjectByName("Flukes")!;
+    let long = 0,
+      close = 0,
+      far = 0,
+      coast = 0,
+      nearest = 10,
+      slow = 10;
+    for (let i = 0; i < 30 * 36; i++) {
+      swim(frame(i / 30, p));
+      axis.set(0, 0, 1).applyQuaternion(adult.quaternion);
+      relative.subVectors(calf.position, adult.position);
+      const lag = -axis.dot(relative);
+      nearest = Math.min(nearest, relative.length());
+      if (lag < 0.84 && relative.length() < 1.29) {
+        close++;
+        if (Math.abs(flukes.quaternion.x) < 0.027) coast++;
+      }
+      if (lag > 1.395) {
+        far++;
+        if (Math.abs(flukes.quaternion.x) > 0.082) long++;
+      }
+      if (i) {
+        velocity.subVectors(calf.position, last);
+        axis.set(0, 0, 1).applyQuaternion(calf.quaternion);
+        slow = Math.min(slow, velocity.dot(axis) * 30);
+      }
+      last.copy(calf.position);
+    }
+    expect(nearest).toBeGreaterThan(0.822);
+    expect(slow).toBeGreaterThan(0.69);
+    expect(close).toBeGreaterThan(212);
+    expect(far).toBeGreaterThan(207);
+    expect(coast / close).toBeGreaterThan(0.478);
+    expect(long / far).toBeGreaterThan(0.261);
+  }
+});
+
 test("a real dolphin rig holds its pose across scroll changes and the calf reacts after the caller", async () => {
   const { res } = await rigFixture("dolphin");
   const camera = new PerspectiveCamera(58, 1.47, 0.05, 90);

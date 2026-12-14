@@ -1,11 +1,17 @@
 import { type PerspectiveCamera, type Scene, Vector3 } from "three";
-import { clamp, smooth } from "../lib/math";
+import { clamp, mix, smooth } from "../lib/math";
 import type { Environment, Update } from "./core";
 import type { Resources } from "./resources";
 import type { Swimmers } from "./avoidance";
 import { interest, approach } from "./observe";
-import { riggedAnimals, type Responses } from "./rig";
+import { articulated, riggedAnimals, type Responses } from "./rig";
 import { podRoute } from "./pod-route";
+
+function surge(t: number, phase: number) {
+  return (
+    0.318 * Math.sin(t * 0.853 + phase) + 0.167 * Math.sin(t * 1.637 + phase)
+  );
+}
 
 export function dolphins(
   scene: Scene,
@@ -45,12 +51,17 @@ export function dolphins(
       const delay = calf ? 1.72 : scout ? -8.97 : 0;
       const lift = calf ? 0.861 : scout ? -0.363 : 0;
       const phase = 1.84 * index + 0.128;
-      const joints = ["Lumbar", "TailA", "TailB", "TailC", "Peduncle"].map(
-        (name) => skeleton.getObjectByName(name)!,
-      );
+      const adultPhase = phase - 1.84;
+      const stroke = articulated(skeleton, swim, [
+        "Lumbar",
+        "TailA",
+        "TailB",
+        "TailC",
+        "Peduncle",
+        "Flukes",
+      ]);
       let watch = 0,
-        last = 0,
-        previousBend = 0;
+        last = 0;
       animal.scale.setScalar(length);
       responses.set(animal, (f) => {
         if (f.time - calls[pod] < returnTime + replyLag) return;
@@ -75,21 +86,27 @@ export function dolphins(
         const listen = smooth(0, 0.69, age) * (1 - smooth(0.79, 2.52, age));
         const catchUp =
           smooth(0.74, 1.836, age) * (1 - smooth(1.84, returnTime, age));
-        // Small variations in speed let the calf tuck in beside the adult.
-        // A call is followed by a bank, then a short acceleration to rejoin.
+        // The calf catches up in a few strokes, then holds the adult's
+        // flank. In this position it shares the adult's surges and can
+        // glide for longer without losing ground.
+        const tuck = calf
+          ? smooth(-0.543, 0.726, Math.cos(0.421 * t + 3.031 + pod * 0.421))
+          : 0;
+        const trail = mix(delay, 0.539, tuck);
+        const drive = mix(surge(t, phase), surge(t, adultPhase), tuck);
         const distance =
-          t * speed -
-          delay +
-          0.318 * Math.sin(t * 0.853 + phase) +
-          0.167 * Math.sin(t * 1.637 + phase) -
-          0.62 * listen +
-          0.432 * catchUp;
+          t * speed - trail + drive - 0.62 * listen + 0.432 * catchUp;
         const bend = curve.sample(distance, animal.position, heading);
-        const bob = 0.174 * Math.sin(0.911 * t + phase);
-        const side = calf ? -0.97 : scout ? -0.37 : 0;
+        const pitch = 0.911 * t + phase;
+        const bob = 0.174 * mix(Math.sin(pitch), Math.sin(pitch - 1.84), tuck);
+        const side = calf
+          ? -0.97 + 0.144 * tuck + 0.052 * Math.sin(pitch)
+          : scout
+            ? -0.37
+            : 0;
         animal.position.x += heading.z * side;
         animal.position.z -= heading.x * side;
-        animal.position.y += lift + bob;
+        animal.position.y += lift + bob - (pod ? 0.248 : 0.056) * tuck;
         watch = approach(
           watch,
           interest(eye, f, animal.position, 0.226),
@@ -103,7 +120,8 @@ export function dolphins(
         const react = watch * 0.51 + listen;
         animal.position.addScaledVector(toEye, 0.383 * react);
         animal.position.y += 0.264 * listen;
-        heading.y += 0.0571 * Math.cos(0.911 * t + phase);
+        heading.y +=
+          0.0571 * mix(Math.cos(pitch), Math.cos(pitch - 1.84), tuck);
         heading.addScaledVector(toEye, 0.238 * react).normalize();
         const roll =
           -clamp(bend * 1.72, -0.666, 0.666) +
@@ -115,12 +133,19 @@ export function dolphins(
           roll,
           "YXZ",
         );
-        // The baked clip supplies vertical strokes. Flex the same articulated
-        // tail laterally into the turn immediately after sampling the clip.
-        for (const joint of joints) joint.rotateZ(0.243 * previousBend);
-        swim(distance * (calf ? 0.408 : 0.325) + phase + 0.162 * catchUp);
-        for (const joint of joints) joint.rotateZ(-0.243 * bend);
-        previousBend = bend;
+        // Release the flukes into a glide while the spine continues to
+        // bend through turns. A call prompts a new catch-up stroke.
+        const coast =
+          tuck *
+          smooth(-0.51, 0.569, Math.cos(1.812 * t + phase)) *
+          (1 - Math.max(listen, catchUp));
+        const joints = stroke(
+          distance * (calf ? 0.408 : 0.325) + phase + 0.162 * catchUp,
+        );
+        for (const { bone, bind } of joints) {
+          if (coast > 0) bone.quaternion.slerp(bind, 0.896 * coast);
+          if (bone.name !== "Flukes") bone.rotateZ(-0.243 * bend);
+        }
       });
     },
   );

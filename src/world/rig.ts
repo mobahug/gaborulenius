@@ -31,6 +31,30 @@ export function animateRig(skeleton: Object3D, clip: AnimationClip) {
     mixer.setTime(start + mod(seconds, clip.duration - start));
 }
 
+// Three may skip writing a track whose keys have not changed. Restore
+// the previous keyed pose before sampling or a steering adjustment will
+// accumulate while a clip is held, especially in reduced motion.
+export function articulated(
+  skeleton: Object3D,
+  sample: (time: number) => void,
+  names: string[],
+) {
+  const joints = names.map((name) => {
+    const bone = skeleton.getObjectByName(name)!;
+    return {
+      bone,
+      bind: bone.quaternion.clone(),
+      key: bone.quaternion.clone(),
+    };
+  });
+  return (time: number) => {
+    for (const { bone, key } of joints) bone.quaternion.copy(key);
+    sample(time);
+    for (const { bone, key } of joints) key.copy(bone.quaternion);
+    return joints;
+  };
+}
+
 // A responding animal can return an animated point for a bubble trail.
 export type Responses = WeakMap<Object3D, (frame: Frame) => Object3D | void>;
 export type SwimmingRig = ReturnType<typeof instance>;

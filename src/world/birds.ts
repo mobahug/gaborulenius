@@ -264,7 +264,7 @@ export function birds(
 ) {
   const conurePair = conures(scene, res, env, camera);
   const perch = macaw(scene, env, res, camera, trees.macaw),
-    swarm = butterflies(scene, res, camera, env, trees.perches);
+    swarm = butterflies(scene, res, camera, env, trees.perches, trees.roosts);
   const frogs = frog(scene, env, res, camera),
     humming = hummingbirds(scene, env, res, camera, trees.nectar);
   const visitor = toucan(scene, env, res, camera, trees.toucan);

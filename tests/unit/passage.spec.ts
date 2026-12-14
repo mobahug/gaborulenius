@@ -9,6 +9,7 @@ import {
   ShaderMaterial,
 } from "three";
 import { rigFixture } from "./rig-fixture";
+import { tourPosition } from "../../src/scene/tour";
 import type { Frame } from "../../src/scene/timeline";
 import { Swimmers } from "../../src/world/avoidance";
 import { seaCurrent } from "../../src/world/drift";
@@ -119,6 +120,27 @@ test("the ray keeps beating its wings through stillness and reverse scrolling", 
     expect(current - last).toBeGreaterThan(0.002);
     expect(current - last).toBeLessThan(0.062);
     last = current;
+  }
+});
+
+test("the guided pass keeps the ray’s face and gills in view in portrait and landscape", () => {
+  for (const aspect of [0.425, 1.63]) {
+    const { draw, body, camera } = rayPassage(aspect);
+    const point = new Vector3();
+    let largest = 0;
+    for (let i = 0; i <= 80; i++) {
+      const time = 65.5 + i * 0.05;
+      draw(frame(time, tourPosition(time)));
+      const below = time > 68.45;
+      point
+        .set(0, below ? -0.106 : 0, below ? 0.137 : 0.38)
+        .applyMatrix4(body.matrixWorld)
+        .project(camera);
+      expect(point.z).toBeLessThan(1);
+      expect(point.z).toBeGreaterThan(-1);
+      largest = Math.max(largest, Math.abs(point.x), Math.abs(point.y));
+    }
+    expect(largest).toBeLessThan(0.687);
   }
 });
 

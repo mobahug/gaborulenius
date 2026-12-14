@@ -81,7 +81,7 @@ const groups: School[] = [
     kind: "fusilier",
     count: 31,
     seed: 644,
-    center: new Vector3(-0.861, -5.874, -19.633),
+    center: new Vector3(-0.778, -5.138, -19.633),
     radius: 1.721,
     size: 0.24,
   },

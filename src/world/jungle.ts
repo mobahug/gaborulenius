@@ -11,6 +11,7 @@ import { groundcover } from "./groundcover";
 import { wood } from "./wood";
 import { leaves } from "./leaves";
 import { vegetation } from "./plants";
+import { baskingLeaves, type Roost } from "./roosts";
 import { epiphytes } from "./flowers";
 import { bank, coastline, ledges } from "./terrain";
 import { trailX, waterY } from "./route";
@@ -19,6 +20,7 @@ import { length } from "./bridge";
 export interface JungleSites {
   nectar: Vector3[][];
   perches: Vector3[];
+  roosts: Roost[];
   macaw: Vector3;
   toucan: Vector3;
 }
@@ -291,7 +293,14 @@ export function forest(
     const gorgeFig = fig(9.77, 18.96, 12.41, 0.84, -1.676);
     crown(gorgeFig[15], 3.62, 9);
     crown(gorgeFig[14], 2.96, 7);
-    sites = { nectar, perches, macaw: trailFig[3], toucan: gorgeFig[7] };
+    const roosts = baskingLeaves(set, branches, perches);
+    sites = {
+      nectar,
+      perches,
+      roosts,
+      macaw: trailFig[3],
+      toucan: gorgeFig[7],
+    };
   } else {
     for (const side of [-1, 1]) {
       for (let i = 0; i < 49; i++) {

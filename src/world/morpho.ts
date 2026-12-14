@@ -127,6 +127,7 @@ export function morphos(
   const wings = new InstancedMesh(
     membranes(),
     new ShaderMaterial({
+      name: "wildlife",
       uniforms: {
         ...env,
         wing: { value: res.get("/scene/morpho.webp") },

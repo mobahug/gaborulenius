@@ -34,6 +34,7 @@ export interface Habitat {
   // Upload buffers and link shaders while assets are in flight.
   scene: Scene;
   shore?: Scene;
+  caustics?: Scene;
   assets: Promise<unknown>;
   update: (frame: Frame) => Scene;
 }
@@ -57,6 +58,7 @@ export async function ocean(
   motes(scene, env, current.offset);
   return {
     scene,
+    caustics: focus.scene,
     assets: Promise.all([res.ready, habitat.attach()]).then(async () => {
       await yieldThread();
       if (!renderer.getContext().isContextLost())
@@ -64,10 +66,11 @@ export async function ocean(
     }),
     update(f) {
       dive(camera, f, env);
-      if (env.dark.value < 0.998) focus();
+      bodyShadows.aim(camera.position);
+      if (env.dark.value < 0.998) focus.draw();
       habitat.draw(f);
       const outlet = fauna(f);
-      bodyShadows(camera.position);
+      bodyShadows.draw();
       jelly(f);
       current.carry(f);
       air(f, env.screen.value.x, env.screen.value.y, outlet);
@@ -119,6 +122,8 @@ export async function islands(
         growth?.();
         flyers(f);
         skimmers?.(f);
+        // Share the current wake between floating leaves and the mirror.
+        surface.update(camera, f);
         darters?.(f);
         light();
         surface.draw(scene, camera, f);

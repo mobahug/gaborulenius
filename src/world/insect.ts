@@ -9,6 +9,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { commonGLSL, type Environment } from "./core";
 import { placeGLSL } from "./instances";
+import { lightingGLSL } from "./sun";
 import type { Branches } from "./mesh";
 
 // Merge a pair of ellipsoids into the existing instanced body. Curved
@@ -43,6 +44,7 @@ const varyings = `
 `;
 export function chitin(env: Environment) {
   return new ShaderMaterial({
+    name: "wildlife",
     uniforms: env,
     side: DoubleSide,
     vertexColors: true,
@@ -51,28 +53,37 @@ export function chitin(env: Environment) {
       varyings +
       `
       attribute float kind;
+      uniform float seconds;
       void main(){
         coat=color;
         facet=kind;
-        vec4 v=worldPoint(position);
+        vec3 p=position;
+        if(kind>1.5){
+          float beat=.73*sin(seconds*89.)+.218;
+          p.y+=abs(p.x)*sin(beat);
+          p.x*=cos(beat);
+        }
+        vec4 v=worldPoint(p);
         vN=worldNormal(normal);
         vWorld=v.xyz;
         gl_Position=projectionMatrix*viewMatrix*v;
       }`,
     fragmentShader:
       commonGLSL +
+      lightingGLSL +
       varyings +
       `
-      uniform bool baking;
       void main(){
         if(baking){gl_FragColor=vec4(0.);return;}
         vec3 n=normalize(vN);
         vec3 view=normalize(cameraPosition-vWorld);
         vec3 sky=normalize(sun+vec3(0.,1.43,0.));
-        float highlight=pow(sat(dot(n,normalize(sky+view))),17.);
+        float open=shadow(vWorld,n);
+        float highlight=pow(sat(dot(n,normalize(sky+view))),17.)*(.44+.56*open);
         float rim=1.-abs(dot(view,n));
-        vec3 c=coat*(.686+.573*sat(dot(n,sun))+.143*n.y);
+        vec3 c=coat*(.686+.573*open*sat(dot(n,sun))+.143*n.y);
         c+=highlight*vec3(.196,.211,.218);
+        if(facet>1.5){gl_FragColor=vec4(coat,.48);return;}
         if(facet>.5){
           float arc=smoothstep(.22,.93,dot(reflect(-view,n),sky));
           c+=vec3(.118,.203,.224)*(.76*arc+.54*rim)+highlight*.49;
