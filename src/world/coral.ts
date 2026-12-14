@@ -33,33 +33,43 @@ export function tube(segments: number) {
     ];
   });
 }
-export function arms() {
+export function arms(small = false) {
   const rand = random(7191);
   const tentacles = new Branches();
-  for (let j = 0; j < 54; j++) {
+  const rings = small
+    ? [0, 0.54, 0.87, 1]
+    : [0, 0.21, 0.426, 0.584, 0.694, 0.776, 0.863, 0.941, 0.982, 1];
+  const radii = small
+    ? [0.031, 0.028, 0.052, 0]
+    : [0.043, 0.037, 0.03, 0.024, 0.027, 0.039, 0.051, 0.041, 0.028, 0];
+  for (let j = 0; j < 81; j++) {
     const a = j * 2.3999,
-      s = Math.sqrt((j + 0.25) / 54),
-      h = 0.39 + 0.327 * rand() + 0.249 * (1 - s);
-    const points = [];
-    for (let i = 0; i < 6; i++) {
-      const t = i / 5,
-        offset = s * (0.484 + 0.53 * t);
-      points.push(
-        new Vector3(
-          Math.sin(a) * offset + 0.023 * Math.sin(t * 7 + a),
-          h * t,
-          Math.cos(a) * offset + 0.087 * Math.sin(t * 4.4 + a * 1.5),
-        ),
+      s = Math.sqrt((j + 0.25) / 81),
+      h = 0.411 + 0.289 * rand() + 0.283 * (1 - s);
+    const coil = rand() * 6.28,
+      spread = 0.367 + 0.086 * rand();
+    const points = rings.map((t) => {
+      const offset = s * (spread + 0.581 * t);
+      return new Vector3(
+        Math.sin(a) * offset +
+          0.059 * Math.sin(t * 7.68 + coil) -
+          0.063 * Math.cos(t * 2.15 + a),
+        h * t,
+        Math.cos(a) * offset + 0.086 * Math.sin(t * 5.4 + a * 1.5 + coil),
       );
-    }
+    });
+    const scale = 0.75 + 0.377 * rand();
     tentacles.tube(
       points,
-      [0.037, 0.031, 0.034, 0.045, 0.063, 0.029],
-      4,
-      new Color(1, 1, 1),
+      radii.map((r) => r * scale),
+      small ? 4 : 7,
+      new Color(
+        0.921 + 0.245 * rand(),
+        0.874 + 0.221 * rand(),
+        0.74 + 0.217 * rand(),
+      ),
     );
   }
-
   return tentacles.geometry();
 }
 

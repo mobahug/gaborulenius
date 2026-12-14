@@ -1,0 +1,102 @@
+import { test, expect } from "@playwright/test";
+import { MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
+import { hostAnemones, anemonePair } from "../../src/world/anemones";
+import { environment } from "../../src/world/core";
+import { dive } from "../../src/world/sea";
+import { shelf } from "../../src/world/shelf";
+import type { Frame } from "../../src/scene/timeline";
+
+function homeSites() {
+  const rocks = shelf([], new MeshBasicMaterial()).map((p) => p.batch);
+  return hostAnemones(rocks);
+}
+
+test("each clownfish pair has an actual bed facing open water even on fallback rocks", () => {
+  const homes = homeSites();
+  expect(homes).toHaveLength(4);
+  for (const { root, crown, up, radius } of homes) {
+    expect(root.y).toBeLessThan(-2);
+    expect(up.y).toBeGreaterThan(0.56);
+    expect(crown.distanceTo(root) / radius).toBeGreaterThan(0.55);
+    expect(crown.distanceTo(root) / radius).toBeLessThan(0.89);
+  }
+});
+
+test("the four host anemones are visible from the path through the reef", () => {
+  const homes = homeSites(),
+    env = environment(),
+    camera = new PerspectiveCamera(55, 1.53, 0.1, 80);
+  const passage = [
+    [2.741, 40.31],
+    [3, 45.213],
+    [3.214, 48.91],
+    [3.409, 50.84],
+  ];
+  for (const [i, [p, time]] of passage.entries()) {
+    dive(
+      camera,
+      { time, p, still: false, activity: 0, pointerX: 0, pointerY: 0 },
+      env,
+    );
+    const spot = homes[i].crown.clone().project(camera);
+    expect(Math.abs(spot.x)).toBeLessThan(0.815);
+    expect(Math.abs(spot.y)).toBeLessThan(0.786);
+    expect(spot.z).toBeLessThan(1);
+  }
+});
+
+test("clownfish shelter at staggered times and ease back out without snapping on another tap", () => {
+  const home = homeSites()[1];
+  const camera = new PerspectiveCamera(60, 0.48, 0.05, 110);
+  camera.position.copy(home.crown).add(new Vector3(0, 0.35, 3.8));
+  camera.lookAt(home.crown);
+  camera.updateMatrixWorld();
+  const swim = anemonePair(home, camera);
+  const at = (time: number): Frame => ({
+    time,
+    p: 3,
+    still: false,
+    activity: 0,
+    pointerX: 0,
+    pointerY: 0,
+  });
+  const first = swim(at(0.1));
+  const touch = first[0].pos.clone().project(camera);
+  const last = first.map((f) => ({ p: f.pos.clone(), dir: f.dir.clone() }));
+  let gap = Infinity,
+    step = 0,
+    turn = 0,
+    range = 0;
+  let arrival = [Infinity, Infinity],
+    returned = [0, 0];
+  for (let i = 1; i <= 925; i++) {
+    const f = at(0.1 + i / 60);
+    if (i === 1 || i === 20)
+      Object.assign(f, {
+        wetPress: true,
+        press: i,
+        pressTime: f.time,
+        hitX: touch.x,
+        hitY: -touch.y,
+      });
+    const pair = swim(f);
+    for (const [j, fish] of pair.entries()) {
+      const distance = home.crown.distanceTo(fish.pos);
+      range = Math.max(range, distance);
+      if (distance < 0.188) arrival[j] = Math.min(arrival[j], i);
+      if (i > 200 && i < 395) returned[j] = Math.max(returned[j], distance);
+      step = Math.max(step, last[j].p.distanceTo(fish.pos));
+      turn = Math.max(turn, last[j].dir.angleTo(fish.dir));
+      last[j].p.copy(fish.pos);
+      last[j].dir.copy(fish.dir);
+    }
+    gap = Math.min(gap, pair[0].pos.distanceTo(pair[1].pos));
+  }
+  expect(Math.max(...arrival)).toBeLessThan(54);
+  expect(arrival[0]).not.toBe(arrival[1]);
+  expect(gap).toBeGreaterThan(0.102);
+  expect(step).toBeLessThan(0.042);
+  expect(turn).toBeLessThan(0.18);
+  expect(range).toBeLessThan(0.96);
+  expect(Math.min(...returned)).toBeGreaterThan(0.32);
+});

@@ -9,9 +9,9 @@ from pathlib import Path
 import bpy
 
 sys.path.insert(0, str(Path(__file__).parent))
-from marine_rig import MarineRig, smooth
+from wildlife_rig import WildlifeRig, smooth
 
-whale = MarineRig("Megaptera novaeangliae", "Megaptera", "Humpback")
+whale = WildlifeRig("Megaptera novaeangliae", "Megaptera", "Humpback")
 body = whale.body
 assert abs(body.dimensions.y - 14) < 0.1, "Use Grab3D's original 14 m humpback model"
 

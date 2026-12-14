@@ -7,11 +7,11 @@ import { marineLife } from "./fauna";
 import { medusae } from "./jelly";
 import { caustics } from "./caustics";
 import { bubbles } from "./bubbles";
-import { motes } from "./drift";
+import { motes, seaCurrent } from "./drift";
 import { bakeReefLight, swimmerShadows } from "./reef-light";
 import { reef } from "./reef";
 import { birds } from "./birds";
-import { seabirds } from "./fliers";
+import { dragonflies, seabirds } from "./fliers";
 import { swifts } from "./swifts";
 import { hangingGarden } from "./hanging";
 import { forest } from "./jungle";
@@ -52,8 +52,9 @@ export async function ocean(
   const fauna = marineLife(scene, res, env, camera, habitat.avoid);
   await yieldThread();
   const jelly = medusae(scene, camera);
-  const air = bubbles(scene, camera);
-  motes(scene, env, true);
+  const current = seaCurrent();
+  const air = bubbles(scene, camera, current.offset);
+  motes(scene, env, current.offset);
   return {
     scene,
     assets: Promise.all([res.ready, habitat.attach()]).then(async () => {
@@ -68,6 +69,7 @@ export async function ocean(
       const outlet = fauna(f);
       bodyShadows(camera.position);
       jelly(f);
+      current.carry(f);
       air(f, env.screen.value.x, env.screen.value.y, outlet);
       return scene;
     },
@@ -82,21 +84,26 @@ export async function islands(
   const surface = pool(env, renderer, res);
   async function build(dusk: boolean) {
     const scene = new Scene();
-    const flyers = dusk ? seabirds(scene, env) : birds(scene, env, res, camera);
     const garden = hangingGarden(env, res, dusk);
     await yieldThread();
     const stones = await landscape(scene, env, res, camera, dusk, garden);
     const falls = dusk ? undefined : cascades(scene, env, res);
+    const darters = dusk
+      ? undefined
+      : dragonflies(scene, camera, env, surface.rippleHeight);
     const skimmers = dusk
       ? undefined
       : swifts(scene, env, camera, surface.ripple);
     const ropes = dusk ? undefined : bridge(scene, env, res, garden);
     await yieldThread();
     const trees = forest(scene, env, res, camera, dusk, garden);
+    const flyers = trees.sites
+      ? birds(scene, env, res, camera, trees.sites)
+      : seabirds(scene, env);
     let growth: (() => void) | undefined;
     let light: () => void;
     sky(scene, env, res, dusk);
-    motes(scene, env, false);
+    motes(scene, env);
     return {
       scene,
       attach() {
@@ -108,10 +115,11 @@ export async function islands(
         ropes?.(-camera.position.z);
         falls?.(-camera.position.z);
         stones();
-        trees(f);
+        trees.draw(f);
         growth?.();
         flyers(f);
         skimmers?.(f);
+        darters?.(f);
         light();
         surface.draw(scene, camera, f);
         return scene;

@@ -12,7 +12,7 @@ export function coralMaterial(env: Environment, kind: Species) {
     uniforms: env,
     defines: { [kind.toUpperCase()]: 1 },
     side: kind === "colony" ? FrontSide : DoubleSide,
-    vertexColors: kind === "colony" || kind === "fan",
+    vertexColors: kind !== "grass" && kind !== "sponge",
     vertexShader:
       commonGLSL +
       placeGLSL +
@@ -31,6 +31,12 @@ export function coralMaterial(env: Environment, kind: Species) {
         vShade*=color;
         v.x+=.035*position.y*position.y*sin(seconds*.869+v.x*1.929+v.z*.67);
         v.z+=.038*position.y*sin(seconds*.52+v.x);
+      #endif
+      #ifdef ANEMONE
+        vShade*=color;
+        float flick=1.391*seconds+position.x*5.63+position.z*7.42;
+        v.x+=.051*position.y*sin(flick+.73*position.y);
+        v.z+=.038*position.y*cos(flick*.83);
       #endif
       #if defined(GRASS)||defined(ANEMONE)
         float flow=sin(seconds*1.26+v.x*3.1+v.z*1.59);
@@ -90,9 +96,13 @@ export function coralMaterial(env: Environment, kind: Species) {
         shade=.81+.18*local.y;
         n=heightNormal(vW,n,.018*grain);
       #elif defined(ANEMONE)
-        pigment*=.317+.837*local.y;
-        pigment+=vec3(.76,.564,.341)*smoothstep(.683,1.,local.y);
-        shine=.234;
+        float tip=smoothstep(.297,.881,local.y);
+        float edge=1.-abs(dot(n,normalize(cameraPosition-vW)));
+        pigment*=.394+1.41*local.y;
+        pigment+=vec3(.671,.479,.333)*tip;
+        pigment+=vec3(.528,.514,.345)*edge*tip;
+        shade=.638+.71*tip;
+        shine=.621;
       #else
         pigment*=.241+.876*local.y;
         pigment+=vec3(.141,.143,.093)*smoothstep(.4,.99,local.y);

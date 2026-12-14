@@ -6,9 +6,9 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from marine_rig import MarineRig, smooth
+from wildlife_rig import WildlifeRig, smooth
 
-dolphin = MarineRig("Tursiops truncatus", "Tursiops", "Dolphin")
+dolphin = WildlifeRig("Tursiops truncatus", "Tursiops", "Dolphin")
 body = dolphin.body
 assert abs(body.dimensions.y - 1.897) < .001, "Use Mint's original bottlenose dolphin GLB"
 

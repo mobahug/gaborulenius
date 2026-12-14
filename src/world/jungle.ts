@@ -16,6 +16,13 @@ import { bank, coastline, ledges } from "./terrain";
 import { trailX, waterY } from "./route";
 import { length } from "./bridge";
 
+export interface JungleSites {
+  nectar: Vector3[][];
+  perches: Vector3[];
+  macaw: Vector3;
+  toucan: Vector3;
+}
+
 export function forest(
   scene: Scene,
   env: Environment,
@@ -37,9 +44,10 @@ export function forest(
     garden,
   );
 
+  let sites: JungleSites | undefined;
   if (!dusk) {
     fig(-3.886, -10.539, 12.2, 1.028, 1.86);
-    fig(3.836, -10.711, 11.02, 0.746, -1.13);
+    const trailFig = fig(3.836, -10.711, 11.02, 0.746, -1.13);
     fig(4.202, -3.93, 11.445, 0.59, -1.323);
     fig(-4.438, -0.71, 12.731, 0.602, 0.623);
     fig(-4.64, 33.65, 10.02, 0.871, 0.791);
@@ -168,20 +176,34 @@ export function forest(
       }
     }
     const { rosette, spray } = epiphytes(set, branches, 447);
-    for (const [x, s, w, dir] of [
-      [1.746, -12.014, 0.791, -1],
-      [-1.85, -10.845, 0.59, 1],
-      [1.53, -6.43, 0.68, 1],
-      [-1.687, -3.872, 0.814, 1],
+    const nectar: Vector3[][] = [],
+      perches: Vector3[] = [];
+    // Lift feeding stems over the ferns. The opening spray extends into
+    // the clearing so the butterfly on the outer flower is visible in portrait.
+    for (const [x, s, w, dir, rise, extension] of [
+      [1.746, -12.014, 0.791, -1, 0, 0.596],
+      [-1.568, -10.845, 0.836, 1, 0.367],
+      [1.67, -6.43, 0.663, -1, 0.31],
+      [-1.687, -3.872, 0.814, 1, 0.359],
       [1.381, -2.16, 0.71, 1],
-      [1.851, 31.29, 0.814, -1],
+      [1.687, 31.29, 0.814, -1, 0.371],
       [-2.618, 33.94, 0.671, 1],
-      [-1.23, 36.16, 0.92, 1],
+      [-1.636, 35.88, 0.85, 1, 0.468],
       [1.464, 40.233, 0.727, -1],
       [-1.97, 42.33, 0.51, 1],
     ]) {
       const base = new Vector3(x, bank(x, s) + 0.168, -s);
-      spray(base, w, dir, 6, 0.42 + 0.441 * Math.abs(Math.sin(s)));
+      const blooms = spray(
+        base,
+        w,
+        dir,
+        6,
+        0.42 + 0.441 * Math.abs(Math.sin(s)),
+        rise,
+        extension,
+      );
+      if (rise) nectar.push([blooms[5], blooms[3], blooms[1]]);
+      else perches.push(blooms[extension ? 5 : 4]);
       rosette(
         base.clone().add(new Vector3(0.164 * dir, -0.021, 0.239)),
         w * 0.643,
@@ -265,6 +287,11 @@ export function forest(
         vine(start, end, 0.135, 0.009 + 0.019 * rand(), 19 + j, true);
       }
     }
+    // Both branches start inside the real trunks, above their buttress roots.
+    const gorgeFig = fig(9.77, 18.96, 12.41, 0.84, -1.676);
+    crown(gorgeFig[15], 3.62, 9);
+    crown(gorgeFig[14], 2.96, 7);
+    sites = { nectar, perches, macaw: trailFig[3], toucan: gorgeFig[7] };
   } else {
     for (const side of [-1, 1]) {
       for (let i = 0; i < 49; i++) {
@@ -316,9 +343,12 @@ export function forest(
   const shade = dusk ? undefined : groundcover(scene, env, res, camera);
   const sway = set.install(scene, camera);
   const fall = dusk ? undefined : fallingLeaves(scene, set.locate("heliconia"));
-  return (frame: Frame) => {
-    sway();
-    shade?.();
-    fall?.(frame);
+  return {
+    sites,
+    draw(frame: Frame) {
+      sway();
+      shade?.();
+      fall?.(frame);
+    },
   };
 }

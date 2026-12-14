@@ -1,10 +1,18 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { test, expect, at, position } from "./fixtures";
 import { stops } from "../../src/content/chapters";
 test("the live world draws moving 3D geometry with no scenery plates", async ({
   page,
 }) => {
   const assets: string[] = [];
-  page.on("request", (r) => assets.push(new URL(r.url()).pathname));
+  const versions = new Map<string, string | null>();
+  page.on("request", (r) => {
+    const url = new URL(r.url());
+    assets.push(url.pathname);
+    if (url.pathname.endsWith(".glb"))
+      versions.set(url.pathname, url.searchParams.get("v"));
+  });
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;
     const instances = gl.drawElementsInstanced;
@@ -20,7 +28,6 @@ test("the live world draws moving 3D geometry with no scenery plates", async ({
   });
   await page.goto("/");
   const stage = page.locator("canvas.stage");
-  await expect(stage).toBeVisible();
   const models = [
     "macaw",
     "sardine",
@@ -46,8 +53,19 @@ test("the live world draws moving 3D geometry with no scenery plates", async ({
     "roots",
   ].map((id) => "/models/" + id + ".glb");
   await expect
-    .poll(() => assets.filter((url) => url.endsWith(".glb")))
+    .poll(() => assets.filter((url) => url.endsWith(".glb")), {
+      timeout: 15000,
+    })
     .toEqual(expect.arrayContaining(models));
+  // A returning visitor may have unrigged versions of the frog and
+  // turtle cached under the original filenames.
+  for (const path of models) {
+    const sha = createHash("sha256")
+      .update(await readFile("public" + path))
+      .digest("hex");
+    expect(versions.get(path), path).toBe(sha.slice(0, 12));
+  }
+  await expect(stage).toBeVisible({ timeout: 15000 });
   expect(
     assets.filter((path) =>
       /scene\/(ocean|lagoon|portrait|trail|bridge|gorge|reef|shore)\.webp/.test(
@@ -55,9 +73,9 @@ test("the live world draws moving 3D geometry with no scenery plates", async ({
       ),
     ),
   ).toEqual([]);
-  expect(assets.filter((path) => path.includes("/scene/stills/"))).toEqual([
-    "/scene/stills/trail.jpg",
-  ]);
+  // The butterfly covers scene preparation, so no high-resolution
+  // fallback poster should compete with the models on a normal visit.
+  expect(assets.filter((path) => path.includes("/scene/stills/"))).toEqual([]);
   await expect(page.locator(".landscapes")).toBeHidden();
   await page.addStyleTag({
     content: ".tint,.edges,.masthead,.hud,.pane{opacity:0!important}",
@@ -329,4 +347,35 @@ test("menu, motion preference, heading links and keyboard travel", async ({
   await at(page, "neural");
   await page.keyboard.press("ArrowLeft");
   await at(page, "explorer");
+});
+
+test("the longer walk preserves each anchor when switching to compact reduced motion travel", async ({
+  page,
+}) => {
+  await page.goto("/#experience");
+  await at(page, "experience");
+  const distance = () =>
+    page
+      .locator("#contact")
+      .evaluate((el) => (el as HTMLElement).offsetTop / innerHeight);
+  const wide = await distance();
+  expect(wide).toBeGreaterThan(17);
+  expect(wide).toBeLessThan(19);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await at(page, "experience");
+  const phone = await distance();
+  expect(phone).toBeGreaterThan(14);
+  expect(phone).toBeLessThan(16);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(distance).toBeCloseTo(6, 1);
+  await at(page, "experience");
+  await page.keyboard.press("PageUp");
+  await at(page, "neural");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect.poll(distance).toBeCloseTo(phone, 1);
+  await at(page, "neural");
+  const drift = await page
+    .locator("#neural")
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(Math.abs(drift)).toBeLessThan(2);
 });

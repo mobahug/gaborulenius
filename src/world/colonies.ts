@@ -4,6 +4,7 @@ import { Instances } from "./instances";
 import { surfaceSampler } from "./mesh";
 import { random } from "../lib/math";
 import { floor } from "./seabed";
+import type { hostAnemones } from "./anemones";
 import { channel } from "./sea";
 import type { Shape, Specimen } from "./resources";
 import type { Environment } from "./core";
@@ -42,6 +43,7 @@ export async function colonies(
   shapes: Shape[],
   brain: Specimen | undefined,
   env: Environment,
+  homes: ReturnType<typeof hostAnemones>,
 ) {
   const rand = random(328906);
   const sample = surfaceSampler(rand);
@@ -152,10 +154,26 @@ export async function colonies(
           rand() < 0.631 ? primary : Math.floor(rand() * branches.length);
         const pigment =
           rand() < 0.746 ? region : Math.floor(rand() * palette.length);
+        // Leave the fish a lane to the exposed tentacles.
+        if (
+          homes.some(
+            (home) => home.crown.distanceToSquared(p) < (0.78 * r + 0.317) ** 2,
+          )
+        )
+          continue;
         plant(p, n, r, id, palette[pigment]);
       }
     }
   }
+  homes.forEach(({ root, up, radius: r, phase, pigment }) => {
+    polyps.align(
+      root,
+      up,
+      size.set(r * (1.02 + 0.184 * Math.cos(phase)), r, r),
+      phase,
+      pigment,
+    );
+  });
   for (let i = 0; i < 388; i++) {
     if (i % 48 === 0) await pause();
     const s = 1 + rand() * 19;
@@ -202,7 +220,7 @@ export async function colonies(
       : []),
     { batch: sponge, distant: tube(6), changeAt: 3.71 },
     { batch: flags, distant: branching(true), changeAt: 4.29 },
-    { batch: polyps, maxDistance: 10.1 },
+    { batch: polyps, distant: arms(true), changeAt: 3.88, maxDistance: 12.62 },
     { batch: weeds, maxDistance: 14.81 },
   ];
 }

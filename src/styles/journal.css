@@ -195,7 +195,7 @@
     border-top: 1px solid var(--rule);
     padding-top: 1.75em;
   }
-  dialog:not([data-view="menu"]) {
+  .read dialog:not([data-view="menu"]) {
     --ink: #2a2519;
     --paper: #f5d9ad;
     --pine: #1e402e;

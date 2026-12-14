@@ -9,6 +9,7 @@ import {
   type Frame,
   type PlayEffect,
 } from "./timeline";
+import { arrival } from "./arrival";
 import { gestures } from "./gestures";
 import { navigation } from "./tour";
 import { follow, caption } from "./easing";
@@ -45,12 +46,15 @@ export function direct(
   const meter = hud.querySelector<HTMLElement>(".meter i")!;
   const ordinal = hud.querySelector<HTMLElement>(".counter b")!;
   const place = hud.querySelector<HTMLElement>(".place")!;
+  const readingMark = document.querySelector<HTMLElement>(".reading-mark")!;
+  const roomForScene = matchMedia("(min-width:1100px)");
   const forward = hud.querySelector<HTMLAnchorElement>(".onward")!;
   const label = forward.querySelector("span")!;
   const names = places(t);
   const titles = stopNames(t);
   const mobile = matchMedia("(max-aspect-ratio: 4/5)");
   const narrow = matchMedia("(max-width: 900px)");
+  const intro = arrival(t);
   let staticArt = false;
   let finishedLoading = false;
   const images = new Map<number, HTMLImageElement>([[0, art]]);
@@ -60,9 +64,13 @@ export function direct(
   function poster(i: number) {
     const cached = images.get(i);
     if (cached) {
-      // The pre-rendered cover stays lazy until we know the visitor wants
-      // the trail. Prioritise it here without a separate preload request.
-      if (cached.loading === "lazy") cached.loading = "eager";
+      // Keep the fallback lazy behind the butterfly. Dismissing early
+      // makes the cover visible, which requests the right image natively.
+      if (
+        cached.loading === "lazy" &&
+        !document.documentElement.classList.contains("arriving")
+      )
+        cached.loading = "eager";
       if (cached.hidden) cached.hidden = false;
       return cached;
     }
@@ -165,7 +173,7 @@ export function direct(
     hud.dataset.chapter = String(now);
     body.dataset.stop = stops[now];
     ordinal.textContent = pad(index + 1);
-    place.textContent = names[index];
+    place.textContent = readingMark.textContent = names[index];
     const current = now === 2 || now === 3 ? "projects" : stops[now];
     for (const entry of nav) {
       if (entry.hash === "#" + current)
@@ -249,6 +257,7 @@ export function direct(
       if (stage.hidden) {
         stage.hidden = false;
         layers.hidden = true;
+        intro?.reveal();
       }
     } else if (changed || !stage.hidden) {
       stage.hidden = true;
@@ -267,7 +276,10 @@ export function direct(
     const input = progress(y, points);
     lastInput = input;
     if (still !== frame.still) dirty = true;
-    const frozen = still || body.hasAttribute("data-dialog");
+    // A wide reading panel leaves the habitat visible beside it.
+    // Avoid rendering behind the full-width panel on smaller devices.
+    const frozen =
+      still || (!roomForScene.matches && body.hasAttribute("data-dialog"));
     // The tour and wildlife share the first live frame. Loading time
     // cannot move a pod past the trail before the visitor gets there.
     if (!frozen && ready) frame.time += dt;
@@ -313,6 +325,13 @@ export function direct(
     const where = id === "projects" ? points[2] : goal.offsetTop;
     if (controls.jump(where, smoothly)) refresh();
   }
+  function changeMotion() {
+    // The reduced-motion track is one screen per section. Preserve the
+    // current chapter when the preference or the in-page control changes.
+    const current = stops[Math.round(frame.p)];
+    resize();
+    jump(current, false);
+  }
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("scroll", wake, { passive: true });
   window.addEventListener("resize", resize);
@@ -325,6 +344,7 @@ export function direct(
     layers.hidden = false;
     staticArt = true;
     body.classList.add("static-art");
+    intro?.dismiss();
     refresh();
   }
   // The cover never waits for the WebGL module. Skip it on older devices.
@@ -346,13 +366,19 @@ export function direct(
       fallback();
       return;
     }
+    intro?.progress(0.041);
     const { createStage } = await import("../world/index");
     if (staticArt) return;
-    const world = createStage(gl, progress(window.scrollY, points));
-    async function showWhenReady(loaded: Promise<void>) {
+    const world = createStage(
+      gl,
+      progress(window.scrollY, points),
+      intro?.progress,
+    );
+    async function showWhenReady(loaded: Promise<void>, primary = false) {
       try {
         await loaded;
       } catch (error) {
+        if (primary) intro?.dismiss();
         console.warn("Using captured scenes for this habitat", error);
         return;
       }
@@ -362,7 +388,7 @@ export function direct(
       wake();
     }
     await Promise.all([
-      showWhenReady(world.ready),
+      showWhenReady(world.ready, true),
       showWhenReady(world.complete()),
     ]);
     finishedLoading = true;
@@ -375,6 +401,7 @@ export function direct(
   });
   return {
     jump,
+    changeMotion,
     refresh,
     play: controls.play,
     stop: controls.stop,

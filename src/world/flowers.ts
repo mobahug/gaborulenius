@@ -1,4 +1,4 @@
-import { Color, Vector3 } from "three";
+import { Color, Euler, Vector3 } from "three";
 import { random } from "../lib/math";
 
 import type { leaves } from "./leaves";
@@ -60,9 +60,20 @@ export function epiphytes(
     }
   }
 
-  function orchid(p: Vector3, size: number, angle: number, hue: number) {
+  function orchid(
+    p: Vector3,
+    size: number,
+    angle: number,
+    hue: number,
+    landing: boolean,
+  ) {
     const sway = 0.276 * Math.sin(13.71 * p.x);
     const back = 1 + rand() * 0.13;
+    const lip = point(
+      0.32 * size * Math.sin(angle),
+      0,
+      0.021 + 0.014 * Math.cos(angle),
+    );
     for (let i = 0; i < 5; i++) {
       const large = i === 1 || i === 4;
       const len =
@@ -86,9 +97,9 @@ export function epiphytes(
     }
     // A spotted lip folds toward the light, with a bright orange throat.
     petals.put(
-      p.x,
+      p.x + lip.x * 0.46,
       p.y,
-      p.z + 0.011,
+      p.z + lip.z * 0.46,
       size * 0.74,
       size * 0.674,
       size * 0.844,
@@ -99,20 +110,35 @@ export function epiphytes(
       0.177,
       0.418,
     );
+    // A broad orchid lip supports the butterfly’s stance. Match the tilt
+    // to the curve of the petal where the feet touch, near 40% of its length.
+    const width = landing ? Math.max(0.052, size * 0.62) : size * 0.429;
+    const length = landing ? Math.max(0.046, size * 0.54) : size * 0.4;
+    const cup = size * (landing ? 0.24 : 0.597);
+    const tilt = landing ? 1.48 : 1.238;
+    const roll = landing ? sway * 0.15 : sway;
+    if (landing) lip.z += 0.009;
+
     petals.put(
-      p.x,
+      p.x + lip.x,
       p.y,
-      p.z + 0.024,
-      size * 0.429,
-      size * 0.4,
-      size * 0.597,
+      p.z + lip.z,
+      width,
+      length,
+      cup,
       angle,
-      sway,
-      1.238,
+      roll,
+      tilt,
       1.23,
       0.741,
       0.142,
     );
+    // The nectar lies part way along the folded yellow lip. Use the same
+    // local frame and dimensions as its instanced petal.
+    return new Vector3(0, 0.4 * length, 0.19 * cup)
+      .applyEuler(new Euler(tilt, angle, roll, "YXZ"))
+      .add(p)
+      .add(lip);
   }
 
   function spray(
@@ -121,23 +147,37 @@ export function epiphytes(
     side: number,
     count = 6,
     hue = 0.768,
+    rise = 0,
+    extension = 0,
   ) {
+    const centers: Vector3[] = [];
     rosette(start, w * 0.79);
     const points = [start],
       radii = [w * 0.033];
-    const tilt = side * (0.526 + 0.354 * rand());
+    const tilt = side * (0.526 + 0.354 * rand() + extension);
     const size = w * 0.138;
+    const [opening, spread] = rise
+      ? [0.842, 0.114]
+      : extension
+        ? [0.918, 0.193]
+        : [-0.658, 0.364];
     for (let j = 1; j <= count + 3; j++) {
       const k = j / (count + 3);
       const p = point(
         start.x + tilt * w * k * k,
-        start.y + w * (1.95 * k - 1.114 * k * k),
-        start.z + w * (k * 0.319 + 0.067 * Math.sin(k * 5)),
+        start.y + w * (1.95 * k - 1.114 * k * k) + rise * Math.min(1, k * 1.98),
+        // Alternate the feeding stations in depth, leaving a clear
+        // approach to each open lip past the next pair of petals.
+        start.z +
+          w *
+            (k * 0.319 +
+              0.067 * Math.sin(k * 5) +
+              (rise ? 0.71 * (1 - k) * Math.min(1, 2 * k) : 0)),
       );
       points.push(p);
       radii.push(w * (0.019 - 0.011 * k));
       if (j < 4) continue;
-      const facing = j % 2 ? 1 : -1;
+      const facing = (j % 2 ? 1 : -1) * (rise ? side : 1);
       const bud = p
         .clone()
         .add(
@@ -148,14 +188,18 @@ export function epiphytes(
           ),
         );
       branches.tube([p, bud], [0.01 * w, 0.008 * w], 4, stalk, 1.692, 2);
-      orchid(
-        bud,
-        size * (0.86 + 0.234 * rand()),
-        -0.658 * side + 0.364 * facing,
-        hue,
+      centers.push(
+        orchid(
+          bud,
+          size * (0.86 + 0.234 * rand()),
+          opening * side + spread * facing,
+          hue,
+          !rise,
+        ),
       );
     }
     branches.tube(points, radii, 5, stalk, 1.29, 2);
+    return centers;
   }
   return { rosette, spray };
 }

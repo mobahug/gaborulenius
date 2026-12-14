@@ -18,6 +18,12 @@
     "format:check": "prettier --check src tests tools vite.config.ts playwright.config.ts index.html",
     "check": "npm run format:check && npm run knip && npm test"
   },
+  "knip": {
+    "workspaces": {
+      ".": {},
+      "tools/packing": {}
+    }
+  },
   "dependencies": {
     "@fontsource-variable/cormorant-garamond": "^5.2.0",
     "@fontsource-variable/dm-sans": "^5.2.0",

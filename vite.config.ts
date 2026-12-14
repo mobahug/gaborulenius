@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import { defineConfig, type HtmlTagDescriptor } from "vite";
 import { quickRead } from "./src/ui/reader";
 import { journey } from "./src/ui/journey";
@@ -72,8 +74,25 @@ ${entries}
 </urlset>\n`;
 }
 
+// Public GLBs retain their authoring filenames. Change the browser cache
+// key when a model changes, even when its skeleton is replaced in place.
+function modelUrls() {
+  const folder = new URL("./public/models/", import.meta.url);
+  const urls: Record<string, string> = {};
+  for (const file of readdirSync(folder)) {
+    if (!file.endsWith(".glb")) continue;
+    const version = createHash("sha256")
+      .update(readFileSync(new URL(file, folder)))
+      .digest("hex")
+      .slice(0, 12);
+    urls[file.slice(0, -4)] = "./models/" + file + "?v=" + version;
+  }
+  return urls;
+}
+
 export default defineConfig({
   base: "./",
+  define: { __MODEL_URLS__: JSON.stringify(modelUrls()) },
   server: {
     fs: {
       deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.work/**"],

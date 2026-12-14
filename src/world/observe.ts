@@ -21,6 +21,14 @@ export function aim(
 ) {
   const u = pressed ? (f.hitX ?? 0) : f.pointerX,
     v = pressed ? (f.hitY ?? 0) : f.pointerY;
+  return sightline(dir, camera, u, v);
+}
+export function sightline(
+  dir: Vector3,
+  camera: PerspectiveCamera,
+  u: number,
+  v: number,
+) {
   return dir.set(u, -v, 0.5).unproject(camera).sub(camera.position).normalize();
 }
 // Distance in units of screen height. A bird should be interested in a

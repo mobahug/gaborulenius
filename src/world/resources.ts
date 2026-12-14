@@ -13,7 +13,7 @@ import {
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-export type Rigged = "humpback" | "dolphin";
+export type Rigged = "humpback" | "dolphin" | "turtle" | "frog";
 export type Wildlife =
   | Rigged
   | "clownfish"
@@ -22,11 +22,9 @@ export type Wildlife =
   | "parrotfish"
   | "macaw"
   | "conure"
-  | "turtle"
   | "sardine"
   | "toucan"
   | "hummingbird"
-  | "frog"
   | "brain";
 export type Specimen = Shape & {
   color: Texture;
@@ -34,6 +32,8 @@ export type Specimen = Shape & {
 };
 type Scan = "outcrop" | "roots" | "bracken" | "ledge" | "cliffs" | "moss";
 type Reef = "boulder" | "colonies";
+// Vite supplies a content-specific URL for each GLB in public/models.
+declare const __MODEL_URLS__: Record<Wildlife | Scan | Reef, string>;
 export type Shape = { geometry: BufferGeometry; distant?: BufferGeometry };
 type Model = Mesh<BufferGeometry, MeshStandardMaterial>;
 type Formation = Specimen;
@@ -66,6 +66,7 @@ export class Resources {
   constructor(
     private renderer: WebGLRenderer,
     private gate?: Promise<unknown>,
+    private progress?: (fraction: number) => void,
   ) {}
   // Builders yield between batches. Observe failures immediately even if
   // the failed texture belongs to a batch that has not finished yet.
@@ -78,7 +79,14 @@ export class Resources {
   }
 
   get ready() {
-    return Promise.all(this.pending).then(() => {
+    // All builders have registered their work, including the GLB decoders.
+    // Count completed jobs, never elapsed time or speculative network bytes.
+    const { pending, progress } = this;
+    let done = 0;
+    const jobs = progress
+      ? pending.map((job) => job.then(() => progress(++done / pending.length)))
+      : pending;
+    return Promise.all(jobs).then(() => {
       if (this.failure) throw this.failure;
     });
   }
@@ -152,7 +160,7 @@ export class Resources {
   }
   private async readRig(name: Rigged) {
     // Preserve the authoring scale and inverse bind matrices of this GLB.
-    const file = await loader.loadAsync("./models/" + name + ".glb");
+    const file = await loader.loadAsync(__MODEL_URLS__[name]);
     const mesh = file.scene.getObjectByProperty("isSkinnedMesh", true) as Mesh<
       BufferGeometry,
       MeshStandardMaterial
@@ -200,7 +208,7 @@ export class Resources {
     return (await Promise.all(assets)).map((result) => result?.shapes ?? []);
   }
   private async readScan(name: Scan | Reef) {
-    const { scene } = await loader.loadAsync("./models/" + name + ".glb");
+    const { scene } = await loader.loadAsync(__MODEL_URLS__[name]);
     scene.updateMatrixWorld(true);
     const meshes = scene.children.filter((m) =>
       m.name.startsWith("mesh"),
@@ -223,7 +231,7 @@ export class Resources {
     return { shapes, material: meshes[0].material };
   }
   private async read(name: Wildlife): Promise<Specimen> {
-    const glb = await loader.loadAsync("./models/" + name + ".glb");
+    const glb = await loader.loadAsync(__MODEL_URLS__[name]);
     glb.scene.updateMatrixWorld(true);
     const mesh = (glb.scene.getObjectByName("near") ??
       glb.scene.getObjectByProperty("isMesh", true)) as Model;

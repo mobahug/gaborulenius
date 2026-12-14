@@ -109,7 +109,7 @@ export function portfolioDialog(
       paper.querySelector("details[open]")?.scrollIntoView({ block: "start" });
     if (detail && (detail === "neural-method" || detail === "explorer-built"))
       document.getElementById(detail)?.scrollIntoView({ block: "start" });
-    else if (detail?.startsWith("explorer-"))
+    else if (detail?.startsWith("explorer-") && detail !== "explorer-details")
       paper.querySelector(".gallery")?.scrollIntoView({ block: "center" });
   }
 

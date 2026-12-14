@@ -1,5 +1,7 @@
 @import "./paper.css";
 @import "./journal.css";
+@import "./panels.css";
+@import "./arrival.css";
 
 :root {
   --serif: "Cormorant Garamond Variable", Georgia, "Times New Roman", serif;
@@ -306,36 +308,52 @@ body[data-looking] #main {
   cursor: grabbing;
   user-select: none;
 }
-/* Longer walks and dives leave quiet space between chapters. */
+/* Native scroll distance, with more room for the footbridge and dive.
+   Portrait screens make the same journey in fewer swipes. */
 .chapter {
-  height: 216svh;
   position: relative;
   pointer-events: none;
+  height: var(--travel);
 }
-.chapter.home {
-  height: 254svh;
+.home {
+  --travel: 318svh;
 }
-.chapter.about {
-  height: 258svh;
+.about {
+  --travel: 328svh;
 }
-.chapter.explorer,
-.chapter.skills {
-  height: 247svh;
+.explorer {
+  --travel: 304svh;
 }
+.neural {
+  --travel: 284svh;
+}
+.experience {
+  --travel: 268svh;
+}
+.skills {
+  --travel: 298svh;
+}
+
 @media (max-aspect-ratio: 4/5) {
-  .chapter {
-    height: 185svh;
+  .home,
+  .skills {
+    --travel: 252svh;
   }
-  .chapter.home {
-    height: 215svh;
+  .about {
+    --travel: 270svh;
   }
-  .chapter.about {
-    height: 224svh;
+  .explorer {
+    --travel: 268svh;
   }
-  .chapter.explorer,
-  .chapter.skills {
-    height: 224svh;
+  .neural {
+    --travel: 240svh;
   }
+  .experience {
+    --travel: 218svh;
+  }
+}
+[data-still] .chapter {
+  height: 100svh;
 }
 .chapter.contact {
   height: 100dvh;

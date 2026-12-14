@@ -30,6 +30,7 @@ export function dolphins(
     scene,
     res,
     env,
+    others,
     "dolphin",
     5,
     ({ animal, skeleton, swim, outlet }, index) => {
@@ -51,7 +52,6 @@ export function dolphins(
         last = 0,
         previousBend = 0;
       animal.scale.setScalar(length);
-      others.add(animal, 1, 0.119);
       responses.set(animal, (f) => {
         if (f.time - calls[pod] < returnTime + replyLag) return;
         calls[pod] = f.time;

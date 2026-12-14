@@ -2,87 +2,93 @@ import type { Instances } from "./instances";
 import { type Object3D, type Ray, Vector3 } from "three";
 import { clamp, smooth } from "../lib/math";
 
-// Line segments with rounded ends approximate the hulls and long pectoral
-// fins. Transform them once per frame, even when a whole shoal is nearby.
-interface Hull {
-  body: Object3D;
-  localA: Vector3;
-  localB: Vector3;
+// A capsule can connect points on two different joints. Bind the endpoints
+// once, then use the same pose for picking and for the whole shoal.
+type Anchor = { node: Object3D; local: Vector3 };
+type Endpoint = Vector3 | Anchor;
+interface Capsule {
+  from: Anchor;
+  to: Anchor;
   girth: number;
   start: Vector3;
+  end: Vector3;
   axis: Vector3;
   length: number;
   radius: number;
 }
+interface Hull {
+  body: Object3D;
+  center: Vector3;
+  span: number;
+  parts: Capsule[];
+}
+
 export class Swimmers {
   private hulls: Hull[] = [];
   private offset = new Vector3();
 
-  add(body: Object3D, length: number, radius: number, flippers = false) {
-    const segment = (localA: Vector3, localB: Vector3, girth: number) => {
-      this.hulls.push({
-        body,
-        localA,
-        localB,
-        girth,
-        start: new Vector3(),
-        axis: new Vector3(),
-        length: 0,
-        radius: 0,
-      });
-    };
-    const extent = 0.5 * length - 0.68 * radius;
-    const rise = flippers ? 0.42 : 0;
-    segment(new Vector3(0, 0, -extent), new Vector3(0, rise, extent), radius);
-    if (flippers)
-      for (const side of [-1, 1]) {
-        segment(
-          new Vector3(side, -0.4, 2.1),
-          new Vector3(side * 3.93, -1.78, 1.26),
-          0.844,
-        );
-      }
+  segment(body: Object3D, a: Endpoint, b: Endpoint, girth: number) {
+    let hull = this.hulls.find((h) => h.body === body);
+    if (!hull) {
+      hull = { body, center: new Vector3(), span: 0, parts: [] };
+      this.hulls.push(hull);
+    }
+    const anchor = (p: Endpoint) =>
+      p instanceof Vector3 ? { node: body, local: p } : p;
+    hull.parts.push({
+      from: anchor(a),
+      to: anchor(b),
+      girth,
+      start: new Vector3(),
+      end: new Vector3(),
+      axis: new Vector3(),
+      length: 0,
+      radius: 0,
+    });
   }
 
   update() {
-    for (const h of this.hulls) {
-      const m = h.body;
-      if (!m.visible) continue;
-      h.start
-        .copy(h.localA)
-        .multiply(m.scale)
-        .applyQuaternion(m.quaternion)
-        .add(m.position);
-      h.axis
-        .subVectors(h.localB, h.localA)
-        .multiply(m.scale)
-        .applyQuaternion(m.quaternion);
-      h.length = h.axis.length();
-      h.axis.normalize();
-      h.radius = m.scale.x * h.girth;
+    for (const hull of this.hulls) {
+      const { body, center } = hull;
+      if (!body.visible) continue;
+      body.updateMatrixWorld(true);
+      center.setFromMatrixPosition(body.matrixWorld);
+      hull.span = 0;
+      for (const h of hull.parts) {
+        h.start.copy(h.from.local).applyMatrix4(h.from.node.matrixWorld);
+        h.end.copy(h.to.local).applyMatrix4(h.to.node.matrixWorld);
+        h.axis.subVectors(h.end, h.start);
+        h.length = h.axis.length();
+        h.axis.normalize();
+        h.radius = body.scale.x * h.girth;
+        hull.span = Math.max(
+          hull.span,
+          h.radius +
+            Math.max(center.distanceTo(h.start), center.distanceTo(h.end)),
+        );
+      }
     }
   }
 
-  // Reuse the hulls for picking. A narrow angular allowance makes a fin
-  // a reachable target on a phone. Only the nearest visible animal responds.
+  // A small angular allowance keeps a distant fin reachable on a phone.
   pick(ray: Ray) {
-    const end = new Vector3(),
-      nearest = new Vector3();
+    const nearest = this.offset;
     let hit: Object3D | undefined;
     let distance = Infinity;
-    for (const h of this.hulls) {
-      if (!h.body.visible) continue;
-      end.copy(h.start).addScaledVector(h.axis, h.length);
-      const gap = ray.distanceSqToSegment(h.start, end, nearest);
-      const range = nearest.distanceTo(ray.origin);
-      if (
-        range <= 0 ||
-        range >= distance ||
-        gap > (h.radius + range * 0.012) ** 2
-      )
-        continue;
-      hit = h.body;
-      distance = range;
+    for (const { body, parts } of this.hulls) {
+      if (!body.visible) continue;
+      for (const h of parts) {
+        const gap = ray.distanceSqToSegment(h.start, h.end, nearest);
+        const range = nearest.distanceTo(ray.origin);
+        if (
+          range <= 0 ||
+          range >= distance ||
+          gap > (h.radius + range * 0.012) ** 2
+        )
+          continue;
+        hit = body;
+        distance = range;
+      }
     }
     return hit;
   }
@@ -93,28 +99,37 @@ export class Swimmers {
   steer(point: Vector3, direction: Vector3, size: number, impulse?: Vector3) {
     let urgency = 0;
     const delta = this.offset;
-    for (const h of this.hulls) {
-      if (!h.body.visible) continue;
-      const margin = h.radius + size * 0.535;
-      const reach = impulse ? margin + 0.58 + size * 1.78 : margin;
-      delta.subVectors(point, h.start);
-      if (delta.lengthSq() > (reach + h.length) ** 2) continue;
-      delta.addScaledVector(h.axis, -clamp(h.axis.dot(delta), 0, h.length));
-      const d2 = delta.lengthSq();
-      if (d2 >= reach * reach) continue;
-      const d = Math.sqrt(d2);
-      if (d < 0.00001) delta.set(0, 1, 0);
-      else delta.divideScalar(d);
-      const closing = direction.dot(delta);
-      if (impulse) {
-        const pressure = 1 - smooth(margin * 0.68, reach, d);
-        urgency = Math.max(urgency, pressure);
-        impulse.addScaledVector(delta, pressure * (4.68 - 2.16 * closing));
-        if (closing < -0.94) impulse.y += pressure * 2.83;
-      } else {
-        point.addScaledVector(delta, margin - d);
-        if (closing < 0)
-          direction.addScaledVector(delta, 0.215 - closing).normalize();
+    const halfLength = size * 0.535;
+    const alert = impulse ? 0.58 + size * 1.78 : 0;
+    for (const { body, center, span, parts } of this.hulls) {
+      // Reject a distant animal once, before testing individual fins.
+      if (
+        !body.visible ||
+        point.distanceToSquared(center) > (span + halfLength + alert) ** 2
+      )
+        continue;
+      for (const h of parts) {
+        const margin = h.radius + halfLength;
+        const reach = margin + alert;
+        delta.subVectors(point, h.start);
+        if (delta.lengthSq() > (reach + h.length) ** 2) continue;
+        delta.addScaledVector(h.axis, -clamp(h.axis.dot(delta), 0, h.length));
+        const d2 = delta.lengthSq();
+        if (d2 >= reach * reach) continue;
+        const d = Math.sqrt(d2);
+        if (d < 0.00001) delta.set(0, 1, 0);
+        else delta.divideScalar(d);
+        const closing = direction.dot(delta);
+        if (impulse) {
+          const pressure = 1 - smooth(margin * 0.68, reach, d);
+          urgency = Math.max(urgency, pressure);
+          impulse.addScaledVector(delta, pressure * (4.68 - 2.16 * closing));
+          if (closing < -0.94) impulse.y += pressure * 2.83;
+        } else {
+          point.addScaledVector(delta, margin - d);
+          if (closing < 0)
+            direction.addScaledVector(delta, 0.215 - closing).normalize();
+        }
       }
     }
     return urgency;

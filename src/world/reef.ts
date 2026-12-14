@@ -9,6 +9,7 @@ import { bands } from "./waterline";
 import { seabed } from "./seabed";
 import { shelf } from "./shelf";
 import { colonies } from "./colonies";
+import { hostAnemones, clownfish } from "./anemones";
 
 export function reef(
   scene: Scene,
@@ -22,8 +23,10 @@ export function reef(
   const solids: ((visible: boolean, height: number) => void)[] = [];
   const plants: typeof solids = [];
   let steer: AvoidTerrain | undefined;
+  let residents: ReturnType<typeof clownfish> | undefined;
   const models = res.shapes(["boulder", "colonies"]),
-    dome = res.specimen("brain");
+    dome = res.specimen("brain"),
+    clown = res.specimen("clownfish");
 
   async function attach() {
     // Coral placement depends on the sampled rock surfaces alone. Start
@@ -32,6 +35,7 @@ export function reef(
     await yieldThread();
     const outcrops = shelf(rock, bed.rock);
     const stones = outcrops.map(({ batch }) => batch);
+    const beds = hostAnemones(stones);
     steer = reefObstacles(stones);
     for (const { batch, distant } of outcrops) {
       shade.push(batch);
@@ -40,7 +44,9 @@ export function reef(
       );
     }
     await yieldThread();
-    const groups = await colonies(stones, corals, brain, env);
+    const groups = await colonies(stones, corals, brain, env, beds);
+    const skin = await clown;
+    if (skin && beds.length) residents = clownfish(scene, env, eye, skin, beds);
     const pause = sliceWork();
     for (const { batch, ...options } of groups) {
       await pause();
@@ -57,6 +63,7 @@ export function reef(
     draw(f: Frame) {
       fan(f, env.screen.value.y);
       bed.draw(f.p);
+      residents?.(f);
       const { wetEnd } = bands(f.p);
       solids.forEach((move) => move(f.p < 4.58, wetEnd));
       plants.forEach((move) => move(f.p < 4.13, wetEnd));

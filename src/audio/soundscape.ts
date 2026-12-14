@@ -1,5 +1,5 @@
 import type { Messages } from "../content/messages";
-import type { PlayEffect } from "../scene/timeline";
+import { openAir, type PlayEffect } from "../scene/timeline";
 import type { createMixer } from "./mixer";
 
 export function soundscape(t: Messages) {
@@ -56,7 +56,11 @@ export function soundscape(t: Messages) {
       if (enabled && !document.hidden) mixer?.effect(...args);
     },
     travel(p: number) {
+      const crosses = (openAir(progress) === 0) !== (openAir(p) === 0);
       progress = p;
+      // Do not wait for the next ambient scheduling tick to close the
+      // surface mix when a quick swipe takes the listener underwater.
+      if (crosses && enabled && !document.hidden) update();
     },
   };
 }

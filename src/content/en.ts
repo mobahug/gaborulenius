@@ -1,4 +1,6 @@
 export default {
+  loadingJourney: "Loading the journey",
+  skipIntro: "Skip intro",
   navShowParts: "Show the parts of {section}",
   navHideParts: "Hide the parts of {section}",
   navAboutStory: "My story",

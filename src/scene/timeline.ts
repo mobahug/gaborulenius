@@ -2,11 +2,29 @@ import { scenes } from "../content/chapters";
 import { clamp, smooth } from "../lib/math";
 // Footfalls and eye motion share the same stride even when travelling back.
 export const footfalls = (p: number) => 25.617 * p + 0.22;
+// The pulse train and the frog's throat share the same call envelope.
+export const frogCall = (seconds: number) =>
+  smooth(0, 0.114, seconds) * (1 - smooth(0.583, 0.787, seconds));
+
+export type PerchedBird = "macaw" | "toucan";
+// An intake followed by two short syllables. The throat and beak use
+// these same timings as the near-field sounds in the Web Audio mix.
+export function birdNote(species: PerchedBird, elapsed: number) {
+  const pulse = (t: number, duration: number) =>
+    smooth(0, duration * 0.233, t) *
+    (1 - smooth(duration * 0.458, duration, t));
+  return species === "macaw"
+    ? pulse(elapsed, 0.38) + 0.57 * pulse(elapsed - 0.42, 0.241)
+    : pulse(elapsed, 0.214) + 0.773 * pulse(elapsed - 0.328, 0.243);
+}
 type Effect =
   | "drop"
   | "bubbles"
   | "frog"
-  | "bird"
+  | "hop"
+  | "land"
+  | PerchedBird
+  | "hummingbird"
   | "takeoff"
   | "dolphin"
   | "whale"
@@ -20,6 +38,7 @@ export interface Frame {
   pointerY: number;
   activity: number;
   cursor?: boolean;
+  mouse?: { x: number; y: number } | null; // Unfiltered sample. Touch gestures only disturb the pool on release.
   press?: number;
   pressTime?: number;
   speed?: number;
@@ -34,6 +53,8 @@ export interface Frame {
 // Scroll forward to submerge and come back up on the return to shore.
 export const immersion = (p: number) =>
   smooth(2.26, 2.77, p) * (1 - smooth(5.3, 5.75, p));
+// Ear depth stays independent of the high-frequency crests in the image.
+export const openAir = (p: number) => 1 - smooth(0.067, 0.421, immersion(p));
 // Match surfaceLevel in world/waterline.ts. Record this at press time so
 // the two scenes agree on the hit even if a wave or scroll passes the tap.
 export function underWater(

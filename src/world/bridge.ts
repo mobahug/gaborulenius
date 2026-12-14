@@ -22,6 +22,8 @@ import { lightingGLSL } from "./sun";
 const plankCount = 108;
 const pitch = 0.276;
 export const length = plankCount * pitch;
+const postX = 0.937;
+export const nearPost = new Vector3(postX + 0.016, 1.5, 0);
 const halfWidth = 0.805;
 const sag = 1.263;
 export const height = (z: number) =>
@@ -298,7 +300,7 @@ export function bridge(
   for (const s of [0, length]) {
     const outside = s === 0 ? 1 : -1;
     for (const dir of [-1, 1]) {
-      const root = dir * 0.937;
+      const root = dir * postX;
       const v = (x: number, y: number, d: number) =>
         new Vector3(root + x * dir, y, -s + outside * d);
       post.tube(
@@ -308,7 +310,7 @@ export function bridge(
           v(0, 0.848, 0),
           v(0.022, 1.457, 0),
           v(0.019, 1.498, 0),
-          v(0.016, 1.5, 0),
+          v(nearPost.x - postX, nearPost.y, 0),
         ],
         [0.169, 0.144, 0.123, 0.119, 0.101, 0.001],
         12,

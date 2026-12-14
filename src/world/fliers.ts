@@ -12,6 +12,8 @@ import { mix, smooth } from "../lib/math";
 import { type Frame } from "../scene/timeline";
 import { commonGLSL, type Environment } from "./core";
 import { placeGLSL } from "./instances";
+import { flockMesh } from "./flock";
+import { chitin, exoskeleton } from "./insect";
 import { Branches, surface } from "./mesh";
 import { approach, interest } from "./observe";
 import { waterY } from "./route";
@@ -42,16 +44,6 @@ function darner() {
     body,
   );
   for (const s of [-1, 1]) {
-    shell.tube(
-      [
-        a(s * 0.051, 0.023, 0.163),
-        a(s * 0.051, 0.023, 0.223),
-        a(s * 0.051, 0.025, 0.269),
-      ],
-      [0.006, 0.052, 0.006],
-      8,
-      eye,
-    );
     for (let i = 0; i < 3; i++) {
       const z = -0.053 + 0.066 * i;
       shell.tube(
@@ -66,13 +58,19 @@ function darner() {
       );
     }
   }
-  return shell.geometry();
+  return exoskeleton(
+    shell,
+    a(0.047, 0.024, 0.219),
+    a(0.051, 0.057, 0.055),
+    eye,
+  );
 }
 
 export function dragonflies(
   scene: Scene,
   camera: PerspectiveCamera,
   env: Environment,
+  rippleHeight: (x: number, z: number) => number,
 ) {
   const bases = [
     [1.328, 0.564, -24.873, 0.164],
@@ -84,30 +82,8 @@ export function dragonflies(
     [-0.473, waterY + 0.319, -51.775, 0.146],
     [0.367, waterY + 0.453, -54.39, 0.197],
   ];
-  const body = new InstancedMesh(
-    darner(),
-    new ShaderMaterial({
-      vertexColors: true,
-      vertexShader:
-        placeGLSL +
-        `
-    varying vec3 vN,vC;
-    void main(){
-      vN=normalMatrix*mat3(instanceMatrix)*normal;
-      vC=color;
-      gl_Position=projectionMatrix*viewMatrix*worldPoint(position);
-    }`,
-      fragmentShader: `
-    varying vec3 vN,vC;
-    void main(){
-      vec3 n=normalize(vN);
-      float rim=1.-abs(n.z);
-      float gloss=pow(max(0.,dot(n,normalize(vec3(.33,.56,.63)))),18.);
-      gl_FragColor=vec4((.791+.23*n.y)*vC+vec3(.105,.257,.324)*rim+gloss*.62,1.);
-    }`,
-    }),
-    bases.length,
-  );
+  const body = new InstancedMesh(darner(), chitin(env), bases.length);
+  body.name = "Dragonflies";
   const shape = surface(6, 13, (u, v) => {
     const chord = Math.sin(Math.PI * (0.057 + v * 0.94)) ** 0.683;
     return [
@@ -163,7 +139,8 @@ export function dragonflies(
   body.frustumCulled = wings.frustumCulled = false;
   scene.add(body, wings);
   const dummy = new Object3D(),
-    focus = bases.map(() => 0);
+    focus = bases.map(() => 0),
+    startle = bases.map(() => 0);
   let stamp = 0;
   return (f: Frame) => {
     const dt = f.time - stamp;
@@ -192,9 +169,24 @@ export function dragonflies(
         dt,
         5.47,
       );
-      dummy.position.y += focus[i] * 0.371;
+      // Only a disturbance underneath a low pass makes it dart up.
+      const level = dummy.position.y - waterY;
+      const crest =
+        level < 0.55
+          ? Math.abs(rippleHeight(dummy.position.x, dummy.position.z))
+          : 0;
+      const alarm =
+        smooth(0.001, 0.008, crest) * (1 - smooth(0.2, 0.55, level));
+      startle[i] = approach(
+        startle[i],
+        alarm,
+        dt,
+        alarm > startle[i] ? 21 : 3.29,
+      );
+      dummy.position.y += focus[i] * 0.371 + startle[i] * 0.32;
+      dummy.position.x += Math.sign(x) * startle[i] * 0.147;
       dummy.rotation.set(
-        0.311 + 0.113 * Math.cos(t * 3.17),
+        0.311 + 0.113 * Math.cos(t * 3.17) - 0.478 * startle[i],
         1.389 * Math.cos(t * 0.792) + 2.23 * i,
         0.264 * Math.cos(t * 2.619),
         "YXZ",
@@ -211,42 +203,8 @@ export function dragonflies(
 // A small flock over the headland at sundown. A raised wrist and longer
 // primary feathers give a readable outline against the last strip of sky.
 export function seabirds(scene: Scene, env: Environment) {
-  const wing = surface(38, 7, (u, v) => {
-    const w = 2 * u - 1,
-      d = Math.abs(w),
-      tip = Math.sin(d * Math.PI);
-    const chord =
-      0.19 * (1 - Math.pow(d, 2.1)) + 0.134 * Math.exp(-d * 19) + 0.027;
-    const elbow = 0.21 * tip - 0.239 * d * d;
-    const z =
-      elbow +
-      chord * (v - 0.58) -
-      0.047 * (1 - v) * Math.cos(68 * d) * d +
-      0.142 * Math.exp(-d * 14);
-    return [w, 0.097 * tip + 0.058 * Math.sin(Math.PI * v), z, u, v];
-  });
-  const material = new ShaderMaterial({
-    uniforms: env,
-    side: DoubleSide,
-    vertexShader:
-      commonGLSL +
-      placeGLSL +
-      `
-      void main(){
-        float i=float(gl_InstanceID);
-        float w=abs(position.x),t=seconds*(.838+.042*i)+i*21.35;
-        float flap=smoothstep(-.24,.879,sin(t));
-        vec3 p=position;
-        p.y+=w*(.137+.382*flap*sin(t*9.39-1.446*w))-.168*w*w;
-        gl_Position=projectionMatrix*viewMatrix*worldPoint(p);
-      }
-    `,
-    fragmentShader: `void main(){gl_FragColor=vec4(.093,.069,.094,1.);}`,
-  });
-  const flock = new InstancedMesh(wing, material, 8),
-    object = new Object3D();
-  flock.frustumCulled = false;
-  scene.add(flock);
+  const flock = flockMesh(scene, env, 8, true);
+  const object = new Object3D();
   return ({ time }: Frame) => {
     for (let i = 0; i < flock.count; i++) {
       const a = time * 0.148 + 0.085 * i + 0.049 * Math.sin(i * 3.411) + 1.281;
@@ -256,10 +214,13 @@ export function seabirds(scene: Scene, env: Environment) {
         waterY + 5.443 + 0.76 * Math.sin(a * 5.261 + i) + 0.349 * spread * i,
         -38.24 + 9.4 * Math.sin(a) + 0.549 * spread * i,
       );
-      object.scale.setScalar(0.67 + 0.116 * Math.sin(1.713 * i));
+      object.scale.setScalar(1.34 + 0.232 * Math.sin(1.713 * i));
+      const vx = -19.73 * Math.sin(a),
+        vz = 9.4 * Math.cos(a);
+      const vy = 0.76 * 5.261 * Math.cos(a * 5.261 + i);
       object.rotation.set(
-        0.118,
-        Math.atan2(-19.73 * Math.sin(a), 9.4 * Math.cos(a)),
+        -Math.atan2(vy, Math.hypot(vx, vz)),
+        Math.atan2(vx, vz),
         0.273 * Math.cos(time * 0.57 + i),
         "YXZ",
       );

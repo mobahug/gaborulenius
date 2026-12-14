@@ -1,98 +1,22 @@
 import {
-  Color,
   DoubleSide,
   Group,
   Mesh,
   Scene,
   ShaderMaterial,
-  Vector3,
   type PerspectiveCamera,
 } from "three";
-import { mix, smooth, spline } from "../lib/math";
+import { smooth, spline } from "../lib/math";
 import { type Frame } from "../scene/timeline";
 import { commonGLSL, type Environment } from "./core";
-import { Branches, surface } from "./mesh";
+import { mantaShape } from "./manta-shape";
 import { approach, interest } from "./observe";
+import type { Swimmers } from "./avoidance";
+import type { Responses } from "./rig";
+import { rayWings, flexWing } from "./ray-wings";
+import { eyeSettings, eyeVaryings, eyeVertex, eyeFragment } from "./eyes";
 import { swimmerLayer } from "./reef-light";
 import { seaLighting } from "./sea";
-
-// U runs from one wingtip to the other. Each V ring closes over a foil.
-// The cephalic lobes funnel into the mouth. The tail has its own sway.
-function anatomy() {
-  const disc = surface(86, 36, (u, v) => {
-    const x = 2 * u - 1,
-      w = Math.abs(x),
-      a = v * 2 * Math.PI;
-    const fin = 1 - Math.pow(w, 1.81);
-    const head = 1 - smooth(0.097, 0.254, w);
-    const tip = -0.077 - 0.12 * w;
-    const nose = 0.372 + 0.018 * head - 0.126 * w - 0.443 * w * w;
-    const rear =
-      tip -
-      (0.196 + 0.141 * Math.exp(-w * 13.9)) * fin +
-      0.094 * Math.sin(Math.PI * w);
-    const chord = 0.5 + 0.5 * Math.cos(a);
-    const z = mix(rear, nose, chord);
-    const span = 0.023 + 0.013 * (1 - w) + 0.066 * Math.exp(-w * w * 19.5);
-    const thick = span * Math.pow(fin, 0.62) * (0.496 + 0.88 * chord);
-    const camber = (0.012 + 0.019 * head) * Math.sin(chord * 3.14159) * fin;
-    return [x, camber - thick * Math.sin(a), z, u, v];
-  });
-  const parts = new Branches(),
-    white = new Color(1, 1, 1);
-  // A whip-like tail and a low, swept-back dorsal fin at its base.
-  const tail = Array.from(
-    { length: 25 },
-    (_, i) => new Vector3(0, -0.013 - i * 0.0021, -0.324 - 0.046 * i),
-  );
-  parts.tube(
-    tail,
-    tail.map((_, i) => 0.004 + 0.024 * Math.exp(-i * 0.47)),
-    8,
-    white,
-    1,
-    1,
-  );
-  for (const s of [-1, 1]) {
-    const v = (x: number, y: number, z: number) => new Vector3(s * x, y, z);
-    parts.tube(
-      [
-        v(0.12, 0.008, 0.252),
-        v(0.14, 0.011, 0.32),
-        v(0.15, -0.002, 0.383),
-        v(0.164, -0.022, 0.42),
-        v(0.161, -0.047, 0.461),
-        v(0.149, -0.048, 0.499),
-        v(0.141, -0.035, 0.518),
-      ],
-      [0.051, 0.056, 0.046, 0.039, 0.028, 0.019, 0.004],
-      11,
-      white,
-      1,
-      2,
-    );
-    parts.tube(
-      [
-        v(0.167, 0.024, 0.313),
-        v(0.189, 0.024, 0.32),
-        v(0.203, 0.024, 0.324),
-        v(0.218, 0.024, 0.327),
-        v(0.229, 0.024, 0.331),
-      ],
-      [0.026, 0.032, 0.019, 0.012, 0.002],
-      11,
-      white,
-      1,
-      3,
-    );
-  }
-  const dorsal = surface(10, 9, (u, v) => {
-    const a = 2 * Math.PI * u;
-    const z = -0.287 + 0.079 * (1 - v) * Math.cos(a) - 0.14 * v;
-    return [0.013 * Math.sin(a) * (1 - v), 0.018 + v * 0.117, z, u, v];
-  });
-  return { disc, appendages: parts.geometry(), dorsal };
-}
 
 const route = spline([
   [3.8, -19, -13.26, -53.46, 0.92, -0.24],
@@ -107,53 +31,77 @@ export function manta(
   scene: Scene,
   env: Environment,
   camera: PerspectiveCamera,
+  swimmers: Swimmers,
+  responses: Responses,
 ) {
   const rig = new Group();
-  const uniforms = { ...env, stroke: { value: 0 } };
+  rig.name = "Manta";
+  const fins = rayWings(rig, swimmers);
+  const uniforms = {
+    ...env,
+    ...eyeSettings("manta"),
+    stroke: { value: 0 },
+    wing: { value: fins.wing },
+    feed: { value: 0 },
+  };
   const mat = new ShaderMaterial({
     uniforms,
-    defines: { SWIMMER: 1 },
+    defines: {
+      SWIMMER: 1,
+      MANTA: 1,
+      CORNEA: 1,
+      STRIPS: fins.count,
+      ROOT: fins.root,
+    },
     side: DoubleSide,
     vertexShader:
       commonGLSL +
+      eyeVaryings +
       `
     varying vec3 localPosition,vW,vN;
     varying float part;
-    uniform float stroke;
+    varying vec2 fin;
+    uniform float stroke,feed;
     attribute float kind;
-    mat2 hinge(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+    ${flexWing}
     void main(){
       vec3 p=position,n=normal;
       localPosition=p;part=kind;
-      float w=abs(p.x),distanceOut=max(0.,w-.172),side=sign(p.x);
-      float bend=0.;
-      // Integrate a travelling wave along each wing. Points keep their
-      // distance from adjacent sections as the tips flex upward.
-      vec2 offset=vec2(0.);
-      for(int i=0;i<6;i++){
-        float l=distanceOut*(float(i)+.5)/6.;
-        float phase=stroke-1.719*l+.937*p.z+.127*side;
-        bend=smoothstep(-.046,.53,l)*(.962*sin(phase)+.392*sin(phase-.85)+.183);
-        offset+=vec2(cos(bend),sin(bend))*(distanceOut/6.);
+      fin=uv;
+      if(part<.5){
+        flexWing(p,n);
+        float jaw=smoothstep(.329,.389,p.z)*(1.-smoothstep(.102,.15,abs(p.x)));
+        p.y+=jaw*feed*.021*smoothstep(-.032,.034,p.y);
+        p.z-=jaw*(.008+.026*feed)*(1.-smoothstep(.0,.034,abs(p.y+.011)));
       }
-      p.xy=vec2((w-distanceOut+offset.x)*side,offset.y)+hinge(bend*side)*vec2(0.,p.y);
-      n.xy=hinge(bend*side)*n.xy;
       if(part>.5&&part<1.5){
         float tail=smoothstep(.35,1.64,-p.z);
         p.xy+=tail*vec2(.115*cos(stroke*.68+p.z*2.9),.139*sin(stroke+p.z*2.3));
       }
-      if(part>1.5&&part<2.5)p.y+=.04*smoothstep(.34,.52,p.z)*cos(stroke*.63);
+      if(part>1.5&&part<2.5){
+        float tip=smoothstep(.27,.96,uv.x);
+        float side=sign(p.x);
+        float flare=.363*tip*feed*side;
+        vec2 pivot=vec2(.157*side,-.053);
+        p.xy=pivot+hinge(flare)*(p.xy-pivot);
+        n.xy=hinge(flare)*n.xy;
+        p.y+=tip*(.016*cos(stroke*.63+.071*side)-.048*feed);
+        p.x+=tip*side*(.041*feed+.008*cos(stroke));
+      }
       vN=normalize(mat3(modelMatrix)*n);
-      vec4 world=modelMatrix*vec4(p,1.);
-      vW=world.xyz;
-      gl_Position=projectionMatrix*viewMatrix*world;
+      vec4 v=modelMatrix*vec4(p,1.);
+      ${eyeVertex}
+      vW=v.xyz;
+      gl_Position=projectionMatrix*viewMatrix*v;
     }`,
     fragmentShader:
       commonGLSL +
       seaLighting +
+      eyeFragment +
       `
     varying vec3 localPosition,vW,vN;
     varying float part;
+    varying vec2 fin;
     void main(){
       if(baking){gl_FragColor=vec4(0.);return;}
       vec3 n=normalize(vN);
@@ -161,17 +109,21 @@ export function manta(
       float x=abs(p.x),z=p.z;
       float seed=noise(p.xz*154.+p.y*23.);
       float marble=noise(p.xz*27.+.34*seed);
-      vec3 ink=vec3(.039,.071,.089)*(.932+.361*seed+.541*marble);
+      vec3 ink=vec3(.052,.09,.116)*(.889+.297*seed+.385*marble);
       vec3 ivory=vec3(.738,.811,.803)*(.826+.18*seed);
       vec3 c=ink;float shine=.532;
       if(part<.5){
         float rim=smoothstep(.19,.984,x);
         float ventral=1.-smoothstep(-.024,.016,p.y-.007+.013*rim);
         float edge=smoothstep(.68,.925,x+.061*marble);
-        float shoulder=abs(z+.295*x-.253);
-        float marking=(1.-smoothstep(.013,.079,shoulder))*smoothstep(.164,.231,x)*(1.-smoothstep(.382,.529,x));
-        vec3 back=mix(ink,ivory,.639*marking);
-        back+=vec3(.018,.021,.023)*(1.-rim);
+        // Broad paired shoulder patches taper into the leading edges.
+        float opening=smoothstep(.061,.101,x)*(1.-smoothstep(.351,.632,x));
+        float shoulder=max(z-.282+.136*x+.427*x*x,.051+.47*abs(x-.342)-z);
+        float marking=(1.-smoothstep(-.033,.026,shoulder+.037*(marble-.5)))*opening;
+        float border=1.-smoothstep(.0,.038,abs(z-.377+.126*x+.443*x*x));
+        vec3 back=mix(ink,ivory,.716*marking);
+        back+=vec3(.021,.025,.031)*(1.-rim)+.107*border*(1.-opening);
+        back*=.87+.164*smoothstep(.015,.116,x)+.046*marble;
         float freckles=smoothstep(.594,.742,noise(p.xz*49.+p.x*3.))*exp(-x*7.)*(1.-smoothstep(.2,.35,z));
         vec3 belly=mix(ivory,ink,clamp(freckles*1.35+edge,0.,1.));
         for(int i=0;i<5;i++){
@@ -181,35 +133,46 @@ export function manta(
           belly=mix(belly,ink,gill*.92);
         }
         c=mix(back,belly,ventral);
-        float mouth=smoothstep(.355,.382,z)*(1.-smoothstep(.098,.135,x))*(1.-smoothstep(.006,.029,abs(p.y+.017)));
-        c=mix(c,ink*.377,mouth);
+        float mouth=smoothstep(.347,.371,z)*(1.-smoothstep(.1,.141,x))*(1.-smoothstep(.013,.029,abs(p.y+.011)));
+        c=mix(c,ink*.139,mouth);
       }else if(part>1.5&&part<2.5){
-        c=mix(ivory,ink,smoothstep(-.048,.025,p.y)*.87);
+        float lining=(1.-smoothstep(-.452,-.09,fin.y))*smoothstep(.145,.53,fin.x);
+        float lip=(1.-smoothstep(.03,.241,abs(fin.y)))*smoothstep(.41,.686,fin.x);
+        c=mix(ink*1.14,ivory,.93*lining+.341*lip);
       }else if(part>2.5){
-        c=ink*.186;shine=2.14;
+        float lid=length((p.zy-vec2(.33,.024))/vec2(.016,.0148));
+        float ridge=smoothstep(.864,1.087,lid)*(1.-smoothstep(1.133,1.427,lid));
+        c=ink*(.474+.677*ridge)+.026*ridge;
+        shine=.832;
       }
-      gl_FragColor=vec4(litWater(c,vW,n,shine,1.02),1.);
+      gl_FragColor=vec4(cornea(litWater(c,vW,n,shine,1.02),vW),1.);
     }`,
   });
-  // "kind" is supplied by the tube geometry. The disc and dorsal default
-  // to zero so they can share the same program and uniforms.
-  Object.assign(mat.defaultAttributeValues, { kind: [0] });
-  const body = anatomy();
-  for (const geo of Object.values(body)) {
-    const mesh = new Mesh(geo, mat);
-    mesh.frustumCulled = false;
-    mesh.layers.enable(swimmerLayer);
-    rig.add(mesh);
-  }
+  const skin = new Mesh(mantaShape(), mat);
+  skin.frustumCulled = false;
+  skin.layers.enable(swimmerLayer);
+  rig.add(skin);
   scene.add(rig);
   let stamp = 0,
-    turn = 0;
+    turn = 0,
+    start = -Infinity,
+    direction = 0;
+  responses.set(rig, (f) => {
+    if (f.time - start < 4.88) return;
+    start = f.time;
+    const screen = rig.position.clone().project(camera);
+    direction = (f.hitX ?? 0) > screen.x ? -1 : 1;
+  });
   return (f: Frame) => {
     const { p, time } = f;
     rig.visible = p > 3.32 && p < 5.53;
     if (!rig.visible) return;
-    const [x, y, z, heading, bank] = route(p);
-    const phase = time * 1.881 + 6.531 * p;
+    const [x, y, z, heading, tilt] = route(p);
+    const age = time - start;
+    const impulse = smooth(0, 0.761, age) * (1 - smooth(0.974, 3.98, age));
+    const bank = smooth(0.154, 1.255, age) * (1 - smooth(1.38, 4.87, age));
+    const phase =
+      time * 1.854 + 0.453 * Math.sin(time * 0.712) + 0.651 * impulse + 0.846;
     const narrow = 1 - smooth(0.56, 1.31, camera.aspect);
     rig.position.set(
       x + 0.621 * Math.cos(time * 0.469),
@@ -223,16 +186,23 @@ export function manta(
       1.98,
     );
     stamp = time;
+    const steer = direction * bank - 0.62 * turn;
+    rig.position.y += 0.388 * impulse;
+    rig.position.x += 0.424 * bank * direction;
     rig.scale.setScalar(2.824 - 0.217 * narrow);
     rig.rotation.set(
       0.09 -
         0.266 * smooth(4.526, 4.687, p) +
         0.084 * Math.sin(phase - 0.81) -
-        turn * 0.144,
-      heading + 0.184 * Math.cos(time * 0.391) - 0.271 * turn,
-      bank + 0.2 * Math.cos(0.53 * phase) - 0.25 * turn,
+        turn * 0.144 -
+        0.139 * impulse,
+      heading + 0.184 * Math.cos(time * 0.391) + 0.32 * steer,
+      tilt + 0.2 * Math.cos(0.53 * phase) + 0.42 * steer,
       "YXZ",
     );
+    fins.sweep(phase, steer, impulse);
     uniforms.stroke.value = phase;
+    uniforms.feed.value =
+      0.38 + 0.268 * Math.sin(time * 0.836) + 0.247 * turn - 0.335 * impulse;
   };
 }

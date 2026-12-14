@@ -188,3 +188,50 @@ test.describe("touchscreen wildlife and water", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });
+
+test("surface ambience silences at ear depth on both crossings, including a reverse swim", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const Context = window.AudioContext;
+    window.AudioContext = class extends Context {
+      constructor() {
+        super({ sinkId: { type: "none" } } as AudioContextOptions);
+        const surface = this.createAnalyser();
+        const connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (
+          this: AudioNode,
+          node: AudioNode,
+          ...ports: number[]
+        ) {
+          // Isolate the filtered outdoor bed before the plunge, whale
+          // and bubble voices join it at the output compressor.
+          if (
+            this instanceof BiquadFilterNode &&
+            this.type === "lowpass" &&
+            node instanceof DynamicsCompressorNode
+          )
+            Reflect.apply(connect, this, [surface]);
+          return Reflect.apply(connect, this, [node, ...ports]);
+        } as typeof AudioNode.prototype.connect;
+        Reflect.set(window, "airLevel", () => {
+          const samples = new Float32Array(surface.fftSize);
+          surface.getFloatTimeDomainData(samples);
+          return Math.max(...samples.map(Math.abs));
+        });
+      }
+    };
+  });
+  await page.goto("/#explorer");
+  await at(page, "explorer");
+  await page.locator(".audio-toggle").click();
+  const level = () =>
+    page.evaluate(() => (Reflect.get(window, "airLevel") as () => number)());
+  await expect.poll(level).toBeGreaterThan(0.005);
+  for (const p of [2.57, 3.8, 5.48, 6, 5.48, 2.57, 2]) {
+    await position(page, p);
+    if (p === 2 || p === 6) await expect.poll(level).toBeGreaterThan(0.005);
+    else await expect.poll(level, { timeout: 2200 }).toBeLessThan(1e-7);
+  }
+  await page.locator(".audio-toggle").click();
+});

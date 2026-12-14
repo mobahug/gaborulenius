@@ -24,7 +24,11 @@ import { bands, surfaceGLSL } from "./waterline";
 import { resolution } from "./resolution";
 import { spray, sprayGLSL } from "./spray";
 
-export function createStage(gl: WebGL2RenderingContext, start: number) {
+export function createStage(
+  gl: WebGL2RenderingContext,
+  start: number,
+  progress?: (value: number) => void,
+) {
   const canvas = gl.canvas;
   const renderer = new WebGLRenderer({ canvas, context: gl, depth: false });
   const env = environment();
@@ -259,6 +263,7 @@ export function createStage(gl: WebGL2RenderingContext, start: number) {
     });
     await Promise.all([prepared, zone.assets]);
     if (gl.isContextLost()) return;
+    if (wet === underwater) progress?.(0.89);
     // Include late GLBs, their instanced variants, both rigs and the shore.
     await warm(() => {
       renderer.setRenderTarget(target);
@@ -288,6 +293,7 @@ export function createStage(gl: WebGL2RenderingContext, start: number) {
       renderer.setRenderTarget(null);
       preview.dispose();
     }
+    if (wet === underwater) progress?.(0.97);
     if (wet) marine = zone;
     else land = zone;
   }
@@ -297,7 +303,15 @@ export function createStage(gl: WebGL2RenderingContext, start: number) {
   const underwater = immersion(start) > 0.5;
   const first = underwater ? ocean : islands;
   const second = underwater ? islands : ocean;
-  const primary = first(context, new Resources(renderer));
+  progress?.(0.154);
+  const primary = first(
+    context,
+    new Resources(
+      renderer,
+      undefined,
+      progress ? (amount) => progress(0.154 + amount * 0.65) : undefined,
+    ),
+  );
   const ready = primary.then((zone) => compile(zone, underwater));
   async function complete() {
     // Wait for the first requests to finish even if an image was damaged.

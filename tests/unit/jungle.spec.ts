@@ -1,0 +1,641 @@
+import { test, expect } from "@playwright/test";
+import {
+  InstancedMesh,
+  Color,
+  Matrix4,
+  BufferGeometry,
+  Texture,
+  Mesh,
+  ShaderMaterial,
+  PerspectiveCamera,
+  Raycaster,
+  Scene,
+  Vector3,
+  type WebGLRenderer,
+} from "three";
+import { environment } from "../../src/world/core";
+import { birds } from "../../src/world/birds";
+import { forest } from "../../src/world/jungle";
+import { hangingGarden } from "../../src/world/hanging";
+import { Resources } from "../../src/world/resources";
+import { swifts } from "../../src/world/swifts";
+import { walk } from "../../src/world/route";
+import type { Frame } from "../../src/scene/timeline";
+
+function canopy() {
+  const env = environment(),
+    scene = new Scene(),
+    camera = new PerspectiveCamera();
+  // Build real geometry. The loading gate keeps texture and GLB requests
+  // on hold in this CPU-only test, exactly as on a slow first visit.
+  const gate = new Promise<void>(() => {});
+  class Trees extends Resources {
+    override load(...[name, build]: Parameters<Resources["load"]>) {
+      if (name === "macaw" || name === "toucan" || name === "hummingbird")
+        build({
+          geometry: new BufferGeometry(),
+          color: new Texture(),
+          normal: null,
+        });
+    }
+  }
+  const res = new Trees({} as WebGLRenderer, gate);
+  const trees = forest(
+    scene,
+    env,
+    res,
+    camera,
+    false,
+    hangingGarden(env, res, false),
+  );
+  const move = birds(scene, env, res, camera, trees.sites!);
+  const wood = scene.children.find(
+    (o) => o instanceof Mesh && o.material.name === "timber",
+  ) as Mesh;
+  return { scene, env, camera, move, wood, trees };
+}
+
+test("both perch sockets stay inside the trees at every responsive camera angle", () => {
+  const { scene, env, camera, move, wood } = canopy();
+  const ray = new Raycaster(undefined, undefined, 0, 1.05);
+  for (const [name, p] of [
+    ["Toucan perch", 1],
+    ["Macaw perch", 0],
+  ] as const) {
+    const branch = scene.getObjectByName(name) as Mesh;
+    for (const aspect of [1.6, 390 / 844, 1, 2.4]) {
+      const f: Frame = {
+        p,
+        time: 7,
+        still: false,
+        activity: 0,
+        pointerX: 0,
+        pointerY: 0,
+      };
+      camera.aspect = aspect;
+      walk(camera, f, env);
+      move(f);
+      scene.updateMatrixWorld(true);
+      // The first complete bark ring sits at the tree end of the perch.
+      const { uv, position } = branch.geometry.attributes;
+      const center = new Vector3(),
+        point = new Vector3();
+      let count = 0;
+      while (uv.getX(count) < 1) {
+        center.add(point.fromBufferAttribute(position, count++));
+      }
+      branch.localToWorld(center.divideScalar(count));
+      for (const [x, z] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        ray.set(center, new Vector3(x, 0, z));
+        const first = ray.intersectObject(wood, false)[0];
+        expect(
+          first?.distance ?? Infinity,
+          `${name} at aspect ${aspect} is detached from the trunk`,
+        ).toBeLessThan(1.05);
+      }
+    }
+  }
+});
+
+test("each perched bird rests both foot pads on bark as it shifts its weight", () => {
+  const { scene, env, camera, move } = canopy();
+  // Underside of each foot in the two normalised source meshes.
+  const feet = [
+    {
+      name: "Macaw",
+      p: 0,
+      pads: [
+        [-0.106, -0.194, 0.327],
+        [0.063, -0.214, 0.318],
+      ],
+    },
+    {
+      name: "Toucan",
+      p: 1,
+      pads: [
+        [-0.103, -0.307, -0.238],
+        [0.103, -0.307, -0.238],
+      ],
+    },
+  ];
+  const ray = new Raycaster(undefined, new Vector3(0, -1, 0), 0, 0.211);
+  for (const { name, p, pads } of feet) {
+    const branch = scene.getObjectByName(name + " perch")!;
+    const bird = scene.getObjectByName(name)!;
+    for (const aspect of [390 / 844, 1, 1.67]) {
+      let gap = 0;
+      camera.aspect = aspect;
+      for (let j = 0; j < 20; j++) {
+        const f: Frame = {
+          p,
+          time: j * 0.37,
+          still: false,
+          activity: 0,
+          pointerX: 0,
+          pointerY: 0,
+        };
+        walk(camera, f, env);
+        move(f);
+        scene.updateMatrixWorld(true);
+        for (const pad of pads) {
+          bird.localToWorld(ray.ray.origin.fromArray(pad));
+          ray.ray.origin.y += 0.12;
+          const hit = ray.intersectObject(branch, false)[0];
+          gap = Math.max(gap, Math.abs((hit?.distance ?? Infinity) - 0.12));
+        }
+      }
+      expect(gap, name + " grip at aspect " + aspect).toBeLessThan(0.017);
+    }
+  }
+});
+
+test("the first morpho can fold its wings in front of the orchid in both orientations", () => {
+  const { camera, scene, trees, env, move } = canopy();
+  const perch = trees.sites!.perches[0];
+  const wings = scene.getObjectByName("Morpho wings") as InstancedMesh;
+  const ray = new Raycaster(),
+    pose = new Matrix4(),
+    flap = new Color(),
+    point = new Vector3();
+  ray.layers.enableAll();
+  for (const aspect of [1.6, 390 / 844]) {
+    camera.aspect = aspect;
+    for (const time of [6.38, 7.12, 7.57]) {
+      const f = {
+        time,
+        p: 0,
+        activity: 0,
+        still: false,
+        pointerX: 0,
+        pointerY: 0,
+      };
+      walk(camera, f, env);
+      trees.draw(f);
+      move(f);
+      const petals = scene.children.filter(
+        (g) =>
+          g instanceof InstancedMesh &&
+          g.material.defines?.SPECIES === 4 &&
+          g.visible,
+      );
+      expect(petals.length).toBeGreaterThan(0);
+      expect(Math.abs(perch.clone().project(camera).x)).toBeLessThan(0.92);
+      let clear = 0;
+      for (let i = 0; i < wings.count; i++) {
+        wings.getMatrixAt(i, pose);
+        if (point.setFromMatrixPosition(pose).distanceTo(perch) > 0.06)
+          continue;
+        wings.getColorAt(i, flap);
+        // Trace a grid over both wings in the pose sent to the vertex shader.
+        for (const x of [-0.32, -0.22, -0.1, 0.1, 0.22, 0.32])
+          for (const y of [-0.179, 0, 0.136]) {
+            point
+              .set(x * Math.cos(flap.r), y, Math.abs(x) * Math.sin(flap.r))
+              .applyMatrix4(pose)
+              .sub(camera.position);
+            ray.far = point.length() - 0.002;
+            ray.set(camera.position, point.normalize());
+            if (!ray.intersectObjects(petals, false).length) clear++;
+          }
+      }
+      expect(clear).toBeGreaterThanOrEqual(16);
+    }
+  }
+});
+
+test("all six feet of a resting morpho reach the orchid surface", () => {
+  const { camera, scene, trees, env, move } = canopy();
+  camera.aspect = 1.6;
+  const bodies = scene.getObjectByName("Morpho bodies") as InstancedMesh;
+  const ray = new Raycaster(undefined, new Vector3(0, -1, 0), 0, 0.085);
+  ray.layers.enableAll();
+  const pose = new Matrix4(),
+    center = new Vector3();
+  const stops = [0, 0.35, 1.539, 1.717, 1.823];
+  let total = 0;
+  for (const [index, bloom] of trees.sites!.perches.entries()) {
+    // Find a pause at this flower without depending on the flight clock.
+    const frame = {
+      p: stops[index],
+      time: 0,
+      activity: 0,
+      still: false,
+      pointerX: 0,
+      pointerY: 0,
+    };
+    walk(camera, frame, env);
+    trees.draw(frame);
+    const petals = scene.children.filter(
+      (g) =>
+        g instanceof InstancedMesh &&
+        g.material.defines?.SPECIES === 4 &&
+        g.visible,
+    ) as InstancedMesh[];
+    for (const mesh of petals) mesh.computeBoundingSphere();
+    let found = false;
+    for (let i = 0; i < 100 && !found; i++) {
+      frame.time = i * 0.1;
+      move(frame);
+      for (let j = 0; j < bodies.count; j++) {
+        bodies.getMatrixAt(j, pose);
+        if (center.setFromMatrixPosition(pose).distanceTo(bloom) > 0.016)
+          continue;
+        // A stable body position distinguishes a resting insect from one
+        // just coming in to land or about to take off.
+        frame.time += 0.28;
+        move(frame);
+        bodies.getMatrixAt(j, pose);
+        if (
+          new Vector3().setFromMatrixPosition(pose).distanceTo(center) > 0.00001
+        )
+          break;
+        found = true;
+        for (const side of [-1, 1])
+          for (const leg of [-1, 0, 1]) {
+            const foot = ray.ray.origin
+              .set(side * 0.051, 0.012 + leg * 0.036 * 1.65, -0.067)
+              .applyMatrix4(pose);
+            foot.y += 0.036;
+            const [petal] = ray.intersectObjects(petals, false);
+            const gap = Math.abs((petal?.distance ?? Infinity) - 0.036);
+            expect(gap, `flower ${index}, leg ${side}/${leg}`).toBeLessThan(
+              0.0035,
+            );
+            total++;
+          }
+        break;
+      }
+    }
+  }
+  expect(total).toBe(30);
+});
+
+test("nearby feeding blooms stay at full detail as the visitor approaches", () => {
+  const { camera, trees, env, scene } = canopy();
+  camera.aspect = 1.6;
+  const transform = new Matrix4(),
+    tip = new Vector3(),
+    color = new Color();
+  let count = 0,
+    switching = 0;
+  for (const p of [0, 0.03, 0.27, 0.39, 1.56, 1.71]) {
+    const f = {
+      time: 2.913,
+      p,
+      activity: 0,
+      still: false,
+      pointerX: 0,
+      pointerY: 0,
+    };
+    walk(camera, f, env);
+    trees.draw(f);
+    for (const part of scene.children) {
+      if (
+        !(part instanceof InstancedMesh) ||
+        part.material.defines?.SPECIES !== 4 ||
+        !part.visible
+      )
+        continue;
+      for (let i = 0; i < part.count; i++) {
+        part.getColorAt(i, color);
+        if (color.r < 1.2 || color.b > 0.16) continue;
+        part.getMatrixAt(i, transform);
+        tip.set(0, 0.4, 0.19).applyMatrix4(transform);
+        if (tip.distanceTo(camera.position) > 4.85) continue;
+        count++;
+        if (part.geometry.attributes.instanceCover.getX(i) < 0.999) switching++;
+      }
+    }
+  }
+  expect(count).toBeGreaterThan(30);
+  expect(switching).toBe(0);
+});
+
+// Sample the golden throats of the rendered instanced petals. These
+// positions come from the vegetation draw, independent of the bird paths.
+function orchidThroats(scene: Scene) {
+  const blooms: Vector3[] = [];
+  const transform = new Matrix4(),
+    color = new Color();
+  for (const part of scene.children) {
+    if (
+      !(part instanceof InstancedMesh) ||
+      part.material.defines?.SPECIES !== 4
+    )
+      continue;
+    for (let i = 0; i < part.count; i++) {
+      part.getColorAt(i, color);
+      if (color.r < 1.2 || color.b > 0.16) continue;
+      part.getMatrixAt(i, transform);
+      const bloom = new Vector3(0, 0.4, 0.19).applyMatrix4(transform);
+      if (!blooms.some((p) => p.distanceTo(bloom) < 0.004)) blooms.push(bloom);
+    }
+  }
+  return blooms;
+}
+
+test("hummingbirds sip from more than one orchid, break contact in flight and return", () => {
+  const { scene, env, camera, move, trees } = canopy();
+  const flock = scene.children.filter((item) => item.name === "Hummingbird");
+  expect(flock.length).toBeGreaterThan(0);
+  camera.aspect = 1.6;
+  for (const p of [0, 0.28, 1.51, 1.64]) {
+    const f: Frame = {
+      p,
+      time: 0,
+      still: false,
+      activity: 0,
+      pointerX: 0,
+      pointerY: 0,
+    };
+    walk(camera, f, env);
+    trees.draw(f);
+    const centers = orchidThroats(scene).filter((b) => {
+      const ndc = b.clone().project(camera);
+      return (
+        Math.abs(ndc.x) < 0.99 &&
+        Math.abs(ndc.y) < 0.98 &&
+        camera.position.z - b.z < 5.24
+      );
+    });
+    expect(centers.length).toBeGreaterThan(1);
+    const tip = new Vector3();
+    const visits = flock.map(() => ({
+      prior: new Vector3(),
+      contacted: new Set<number>(),
+      sips: 0,
+      flight: 0,
+      jump: 0,
+    }));
+    for (let j = 0; j <= 540; j++) {
+      f.time = j / 30;
+      move(f);
+      flock.forEach((bird, index) => {
+        if (!bird.visible) return;
+        const visit = visits[index];
+        bird.localToWorld(tip.set(-0.00078, 0.44441, 0.5));
+        if (j) visit.jump = Math.max(visit.jump, tip.distanceTo(visit.prior));
+        visit.prior.copy(tip);
+        let nearest = Infinity;
+        centers.forEach((point, i) => {
+          const gap = point.distanceTo(tip);
+          nearest = Math.min(nearest, gap);
+          if (gap < 0.012) {
+            visit.contacted.add(i);
+            visit.sips++;
+          }
+        });
+        if (nearest > 0.326) visit.flight++;
+      });
+    }
+    const feeding = visits.find(
+      (v) => v.contacted.size > 1 && v.sips > 36 && v.flight > 20,
+    );
+    expect(feeding, "no feeding bird near stop " + p).toBeDefined();
+    expect(feeding!.jump).toBeLessThan(0.17);
+  }
+});
+
+test("the first feeding pair stays in portrait view, takes flight on a tap and returns under a parked pointer", () => {
+  const { scene, env, camera, move, trees } = canopy();
+  const bird = scene.getObjectByName("Hummingbird")!;
+  const flowers = trees.sites!.nectar[0];
+  const tip = new Vector3();
+  camera.aspect = 390 / 844;
+  let calls = 0;
+  const f: Frame = {
+    p: 0,
+    time: 0,
+    still: false,
+    activity: 0,
+    pointerX: 0,
+    pointerY: 0,
+    sound: (kind) => {
+      if (kind === "hummingbird") calls++;
+    },
+  };
+  function feed(time: number) {
+    f.time = time;
+    walk(camera, f, env);
+    move(f);
+    bird.localToWorld(tip.set(-0.00078, 0.44441, 0.5));
+    return Math.min(...flowers.map((point) => tip.distanceTo(point)));
+  }
+  expect(feed(0)).toBeLessThan(0.012);
+  for (const point of flowers.slice(0, 2))
+    expect(Math.abs(point.clone().project(camera).x)).toBeLessThan(0.98);
+  const target = bird.position.clone().project(camera);
+  f.hitX = f.pointerX = target.x;
+  f.hitY = f.pointerY = -target.y;
+  f.cursor = true;
+  f.press = 1;
+  f.pressTime = 0;
+  let clearance = 0,
+    sips = 0;
+  for (let i = 1; i < 418; i++) {
+    const gap = feed(i / 30);
+    if (i < 19) clearance = Math.max(gap, clearance);
+    if (i > 215 && gap < 0.012) sips++;
+  }
+  expect(calls).toBe(1);
+  expect(clearance).toBeGreaterThan(0.31);
+  expect(sips).toBeGreaterThan(35);
+});
+
+test("the retracting phone toolbar does not rebuild the perches every frame", () => {
+  const { scene, env, camera, move } = canopy();
+  const ids = new Set<number>();
+  const f: Frame = {
+    p: 0,
+    time: 0,
+    still: false,
+    activity: 0,
+    pointerX: 0,
+    pointerY: 0,
+  };
+  for (let n = 0; n < 36; n++) {
+    camera.aspect = 390 / (844 - 1.6 * n);
+    walk(camera, f, env);
+    move(f);
+    for (const name of ["Macaw perch", "Toucan perch"])
+      ids.add((scene.getObjectByName(name) as Mesh).geometry.id);
+  }
+  expect(ids.size).toBeLessThan(5);
+});
+
+test("a bird only responds within reach and cannot replay its call on rapid taps", () => {
+  const { scene, env, camera, move } = canopy();
+  for (const aspect of [390 / 844, 1.58]) {
+    camera.aspect = aspect;
+    const calls: string[] = [];
+    const f: Frame = {
+      p: 0,
+      time: 0,
+      still: false,
+      activity: 0,
+      pointerX: 0,
+      pointerY: 0,
+      sound: (kind) => {
+        calls.push(kind);
+      },
+    };
+    function tick(t: number) {
+      f.time = t;
+      walk(camera, f, env);
+      move(f);
+    }
+    const tap = (name: string, part: number[], t: number) => {
+      tick(t);
+      const bird = scene.getObjectByName(name)!;
+      const at = bird.localToWorld(new Vector3(...part)).project(camera);
+      Object.assign(f, {
+        press: (f.press ?? 0) + 1,
+        pressTime: t,
+        hitX: at.x,
+        hitY: -at.y,
+      });
+      tick(t);
+    };
+    const eye = [0.103, 0.427, 0.437],
+      bill = [0, 0.319, 0.446];
+    const start = aspect < 1 ? 0 : 18;
+    tap("Toucan", bill, start);
+    expect(calls, "the far end of the bridge is out of earshot").toHaveLength(
+      0,
+    );
+    tap("Macaw", eye, start + 0.1);
+    tap("Macaw", eye, start + 0.39);
+    expect(calls).toEqual(["macaw"]);
+    f.p = 1;
+    tap("Toucan", bill, start + 3.1);
+    tap("Toucan", bill, start + 3.5);
+    expect(calls).toEqual(["macaw", "toucan"]);
+  }
+});
+
+test("the near bird blinks briefly when turning to a call and periodically while perched", () => {
+  const { scene, env, camera, move } = canopy();
+  const bird = scene.getObjectByName("Macaw") as Mesh<
+    BufferGeometry,
+    ShaderMaterial
+  >;
+  const f: Frame = {
+    p: 0,
+    time: 0,
+    still: false,
+    activity: 0,
+    pointerX: 0,
+    pointerY: 0,
+  };
+  const tick = (t: number) => {
+    f.time = t;
+    walk(camera, f, env);
+    move(f);
+    return bird.material.uniforms.blink?.value as number;
+  };
+  tick(0.25);
+  const at = bird
+    .localToWorld(new Vector3(0.103, 0.427, 0.437))
+    .project(camera);
+  Object.assign(f, { press: 7, pressTime: 0.25, hitX: at.x, hitY: -at.y });
+  expect(tick(0.25)).toBe(0);
+  expect(tick(0.352)).toBeGreaterThan(0.84);
+  expect(tick(0.56)).toBe(0);
+  let busy = 0,
+    ongoing = 0,
+    longest = 0;
+  for (let i = 1; i <= 1800; i++) {
+    const b = tick(0.56 + i / 60);
+    ongoing = b > 0.01 ? ongoing + 1 : 0;
+    longest = Math.max(ongoing, longest);
+    if (b > 0.5) busy++;
+  }
+  expect(busy).toBeGreaterThan(10);
+  expect(longest).toBeLessThan(14);
+});
+
+test("pointing away from the macaw cannot scrub its head animation", () => {
+  const { scene, env, camera, move } = canopy();
+  const bird = scene.getObjectByName("Macaw") as Mesh<
+    BufferGeometry,
+    ShaderMaterial
+  >;
+  camera.aspect = 1.68;
+  const f: Frame = {
+    p: 0,
+    time: 4,
+    still: false,
+    cursor: true,
+    activity: 1,
+    pointerX: -0.93,
+    pointerY: 0.79,
+  };
+  walk(camera, f, env);
+  move(f);
+  const marker = bird.material.uniforms.beat.value;
+  f.pointerX = 0.32;
+  move(f);
+  expect(bird.material.uniforms.beat.value).toBe(marker);
+});
+
+test("near passes leave space between each wingtip and the lens, even on a narrow phone", () => {
+  const { camera, env, scene, move } = canopy();
+  const flock = scene.children.filter((item) => item.name === "Hummingbird");
+  const swarm = scene.getObjectByName("Morpho wings") as InstancedMesh;
+  const pool = new Scene();
+  const skim = swifts(pool, env, camera, () => {});
+  const swallows = pool.children[0] as InstancedMesh;
+  const v = new Vector3(),
+    m = new Matrix4();
+  function gap(birds: InstancedMesh) {
+    let closest = Infinity;
+    for (let i = 0; i < birds.count; i++) {
+      birds.getMatrixAt(i, m);
+      const span = v.setFromMatrixScale(m).x;
+      closest = Math.min(
+        closest,
+        v.setFromMatrixPosition(m).distanceTo(camera.position) - span / 2,
+      );
+    }
+    return closest;
+  }
+  for (const aspect of [390 / 844, 1.66]) {
+    camera.aspect = aspect;
+    let butterfly = Infinity,
+      swift = Infinity,
+      hummingbird = Infinity;
+    for (let k = 0; k < 8; k++)
+      for (let j = 0; j <= 540; j++) {
+        const f = {
+          p: (j * 2.675) / 540,
+          time: k * 2 + j / 18,
+          activity: 0,
+          still: false,
+          pointerX: 0,
+          pointerY: 0,
+        };
+        walk(camera, f, env);
+        if (f.p < 1.92) {
+          move(f);
+          for (const bird of flock)
+            if (bird.visible)
+              hummingbird = Math.min(
+                hummingbird,
+                bird.position.distanceTo(camera.position) -
+                  bird.scale.x * 0.677,
+              );
+          butterfly = Math.min(butterfly, gap(swarm));
+        }
+        skim(f);
+        swift = Math.min(swift, gap(swallows));
+      }
+    expect(butterfly, "butterfly").toBeGreaterThan(0.31);
+    expect(hummingbird, "hummingbird").toBeGreaterThan(0.31);
+    expect(swift, "swift").toBeGreaterThan(0.53);
+  }
+});

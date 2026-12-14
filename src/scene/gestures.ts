@@ -9,6 +9,7 @@ export function gestures(
   wake: () => void,
 ) {
   const body = document.body;
+  const mouse = { x: 0, y: 0 };
   let mouseX = 0,
     mouseY = 0,
     activity = 0;
@@ -26,6 +27,9 @@ export function gestures(
     activity = 1;
     mouseX = (e.clientX / window.innerWidth) * 2 - 1;
     mouseY = (e.clientY / window.innerHeight) * 2 - 1;
+    mouse.x = mouseX;
+    mouse.y = mouseY;
+    frame.mouse = e.pointerType === "mouse" ? mouse : null;
   }
   // A sideways drag turns the eye. Native vertical scrolling and pinch
   // zoom remain browser gestures, including on the way into the water.
@@ -81,8 +85,10 @@ export function gestures(
       return;
     if (overControl(e.target)) return;
     point(e);
-    if (e.pointerType === "mouse") press();
-    else clearTimeout(releaseTouch);
+    if (e.pointerType === "mouse") {
+      clearTimeout(releaseTouch);
+      press();
+    } else clearTimeout(releaseTouch);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
   const release = (e: PointerEvent) => {

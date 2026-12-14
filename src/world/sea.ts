@@ -43,13 +43,11 @@ export function dive(cam: PerspectiveCamera, f: Frame, env: Environment) {
   const motion = f.still ? 0 : 1;
   const t = f.time;
   const offset =
-    0.26 * f.pointerX +
     motion *
-      (0.24 * Math.sin(t * 0.289 + s * 0.353) + 0.037 * Math.sin(t * 0.663));
+    (0.24 * Math.sin(t * 0.289 + s * 0.353) + 0.037 * Math.sin(t * 0.663));
   cam.position.set(
     channel(s) + offset,
-    -depth -
-      f.pointerY * 0.176 +
+    -depth +
       motion *
         (0.094 * Math.cos(s * 0.76 + t * 0.54) + 0.047 * Math.sin(t * 0.93)),
     -s - 0.21 * motion * Math.sin(t * 0.313),
@@ -58,17 +56,12 @@ export function dive(cam: PerspectiveCamera, f: Frame, env: Environment) {
   const podView = smooth(3.43, 3.874, f.p) * (1 - smooth(4.09, 4.52, f.p));
   cam.rotation.set(
     pitch +
-      portrait * (0.108 - 0.483 * podView) -
-      0.043 * f.pointerY +
+      portrait * (0.108 - 0.483 * podView) +
       (f.pitch ?? 0) +
       motion * 0.013 * Math.sin(t * 0.33),
-    -bearing -
-      f.pointerX * 0.068 +
-      (f.yaw ?? 0) +
-      0.014 * motion * Math.cos(t * 0.272),
+    -bearing + (f.yaw ?? 0) + 0.014 * motion * Math.cos(t * 0.272),
     motion *
-      (0.013 * Math.sin(t * 0.397 + s * 0.28) - 0.024 * Math.sin(s * 0.6)) -
-      0.012 * f.pointerX,
+      (0.013 * Math.sin(t * 0.397 + s * 0.28) - 0.024 * Math.sin(s * 0.6)),
     "YXZ",
   );
   cam.updateProjectionMatrix();
@@ -141,6 +134,13 @@ vec3 litWater(vec3 color,vec3 p,vec3 n,float shine,float occlusion,vec3 shape){
       // between the slate back and the contour against the sun.
       light+=vec3(.06,.13,.166)*smoothstep(.0,.551,shape.y)*daylight*(.181+.819*clear);
       rim*=1.24;
+    #elif defined(MANTA)
+      // Skylight stretches over the wet leading edges as they turn.
+      float back=smoothstep(.015,.71,shape.y);
+      float sky=pow(sat(dot(normalize(eye+vec3(0.,1.,0.)),n)),6.);
+      light+=vec3(.14,.269,.324)*(.35+sky*.65+sheen*.73)*back*
+             smoothstep(-27.,-9.,p.y)*(.251+.749*clear);
+      rim*=1.61;
     #endif
   #endif
   light+=spec*(clear*gloss*(.624*directExposure+1.114*pool)+rim*sheen+.047*causticLight*clear);

@@ -1,4 +1,5 @@
 import { refractionGLSL } from "./pool-bed";
+import { wavePatchGLSL } from "./wave-patch";
 
 export const waves = `
 float wake(vec2 q){
@@ -13,35 +14,10 @@ float wake(vec2 q){
 
 export const waterGLSL =
   refractionGLSL +
+  wavePatchGLSL +
   `
       uniform mat4 sceneToMirror;
       uniform sampler2D reflection;
-      uniform vec4 rings[6];
-      uniform bool disturbed;
-      vec3 wavefront(vec2 p){
-        vec2 perturbation=vec2(0.);
-        float foam=0.;
-        float aa=1.-smoothstep(.053,.21,length(fwidth(p)));
-        for(int i=0;i<6;i++){
-          vec4 pulse=rings[i];
-          float age=seconds-pulse.z;
-          if(age>2.65||age<0.)continue;
-          vec2 offset=p-pulse.xy;
-          float d=length(offset);
-          float r=age*(.918+.18*pulse.w);
-          float edge=d-r;
-          if(edge>.211||edge<-.662)continue;
-          float size=.035+age*.124;
-          float behind=smoothstep(-.058,.294,-edge);
-          float scale=exp(-abs(edge+size*.87)/(size+.063))*(1.-behind*.361)*pulse.w;
-          scale*=smoothstep(0.,.079,d)*smoothstep(0.,.068,age)*(1.-smoothstep(.342,2.65,age));
-          float freq=32.-age*3.1;
-          float phase=edge*freq;
-          perturbation+=offset/max(.001,d)*(.441*scale*aa*cos(phase));
-          foam+=scale*(.29+.54*aa*sin(phase)+.61*exp(-abs(edge)*38.));
-        }
-        return vec3(perturbation,foam);
-      }
       varying vec3 vWorld;
       float ring(vec2 st,vec2 origin,float w,float t){
         vec2 delta=st-origin;
@@ -75,9 +51,9 @@ export const waterGLSL =
         float wind=.69+.44*texture2D(swell,coord*.079+vec2(.024,.012)*t).r;
         gradient-=wind*((.223+.146*shore)*detail+(.145+.086*shore)*ripples);
         gradient*=.971+.948*splash;
-        vec3 disturbance=vec3(0.);
-        if(disturbed)disturbance=wavefront(coord);
-        gradient+=disturbance.xy;
+        vec4 agitation=disturbance(coord);
+        gradient+=agitation.yz*(1.22-.19*shore)*(1.-smoothstep(.038,.171,length(fwidth(coord))));
+        splash+=smoothstep(.35,1.,agitation.w)*.75;
         vec3 n=normalize(vec3(gradient.x,1.,gradient.y));
         float grazes=sat(dot(v,n));
         vec3 r=reflect(-v,n);
@@ -104,6 +80,9 @@ export const waterGLSL =
         vec3 transmitted=throughWater(p,n,v,max(.012,depth),light,splash);
         vec3 sky=mix(vec3(.341,.692,.761),vec3(.923,.451,.269),shore);
         reflected=mix(reflected,sky,.074+.162*smoothstep(0.,.26,length(uv-sampleUv)));
+        // A broken crest scatters light from a wider patch of sky.
+        float scatter=smoothstep(.011,.227,length(agitation.yz));
+        reflected=mix(reflected,sky,scatter*(.29-.18*shore));
         float reflectionWeight=.049+.91*fresnel*(1.-.514*hidden);
         vec3 color=sqrt(mix(transmitted*transmitted,reflected*reflected,reflectionWeight));
         vec3 glitter=mix(vec3(1.,.927,.742),vec3(1.,.728,.467),shore);
@@ -125,7 +104,6 @@ export const waterGLSL =
           vec3 white=mix(vec3(.817,.966,.951),vec3(.571,.384,.376),shore);
           color=mix(color,white*(.61+.221*fleck+.203*foamField),foam);
         }
-        color+=mix(vec3(.356,.624,.679),vec3(.526,.383,.339),shore)*disturbance.z;
         gl_FragColor=vec4(color,1.);
       }
 `;

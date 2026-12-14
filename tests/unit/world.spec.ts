@@ -70,6 +70,40 @@ test("every cut is continuous including the two water crossings", () => {
   }
 });
 
+test("hovering never moves the camera, and deliberate drags only turn the view", () => {
+  const env = environment();
+  for (const aspect of [390 / 844, 1.6]) {
+    const camera = new PerspectiveCamera(55, aspect, 0.05, 110);
+    for (const p of [0, 0.83, 2, 2.52, 3.2, 4.14, 5.51, 6]) {
+      const aim = p > 2.55 && p < 5.55 ? dive : walk;
+      const frame = {
+        p,
+        time: 16.68,
+        pointerX: 0,
+        pointerY: 0,
+        activity: 0,
+        still: false,
+      };
+      aim(camera, frame, env);
+      const eye = camera.position.clone(),
+        base = camera.quaternion.clone();
+      const hover = {
+        ...frame,
+        cursor: true,
+        pointerX: 0.94,
+        pointerY: -0.79,
+        activity: 1,
+      };
+      aim(camera, hover, env);
+      expect(camera.position.distanceTo(eye)).toBeLessThan(1e-8);
+      expect(camera.quaternion.angleTo(base)).toBeLessThan(1e-6);
+      aim(camera, { ...hover, yaw: 0.314, pitch: -0.114 }, env);
+      expect(camera.position.distanceTo(eye)).toBeLessThan(1e-8);
+      expect(camera.quaternion.angleTo(base)).toBeGreaterThan(0.21);
+    }
+  }
+});
+
 test("the camera walks over the deck and dives below the reef", () => {
   const env = environment();
   const camera = new PerspectiveCamera(55, 1, 0.045, 126);
@@ -239,10 +273,26 @@ test("a fish turns away on either side of a rock, even across a grid cell bounda
   expect(detour(0, -36).length()).toBe(0);
 });
 
+function testWhale(swimmers: Swimmers, model: Object3D) {
+  swimmers.segment(
+    model,
+    new Vector3(0, 0, -5.89),
+    new Vector3(0, 0.42, 5.89),
+    1.63,
+  );
+  for (const s of [-1, 1])
+    swimmers.segment(
+      model,
+      new Vector3(s, -0.4, 2.1),
+      new Vector3(s * 3.93, -1.78, 1.26),
+      0.844,
+    );
+}
+
 test("a school steers around a swimming body, clears its fins and can close up behind it", () => {
   const moving = new Swimmers(),
     whale = new Object3D();
-  moving.add(whale, 14, 1.63, true);
+  testWhale(moving, whale);
   whale.rotation.y = Math.PI / 2;
   whale.position.set(1, -6, -38);
   moving.update();
@@ -342,7 +392,7 @@ test("a ray targets the nearest visible swimmer and also reaches a flipper", () 
     large = new Object3D(),
     calf = new Object3D();
   for (const a of [large, calf]) {
-    animals.add(a, 14, 1.63, true);
+    testWhale(animals, a);
     a.rotation.y = Math.PI / 2;
   }
   large.position.set(0, 0, -28);

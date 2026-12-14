@@ -1,3 +1,5 @@
+import type { Swimmers } from "./avoidance";
+import { swimmerContact } from "./swimmer-contact";
 import { swimmerLayer } from "./reef-light";
 import {
   Vector3,
@@ -17,12 +19,24 @@ import type { Frame } from "../scene/timeline";
 import type { Resources, Rigged } from "./resources";
 import { animalMaterial } from "./animal-material";
 
+type Swimmer = Exclude<Rigged, "frog">;
+
+// Blender starts the clips at frame one. Sample them by time so that
+// dropping frames changes neither the speed of a stroke nor a landing.
+export function animateRig(skeleton: Object3D, clip: AnimationClip) {
+  const mixer = new AnimationMixer(skeleton);
+  mixer.clipAction(clip).play();
+  const start = 1 / 24;
+  return (seconds: number) =>
+    mixer.setTime(start + mod(seconds, clip.duration - start));
+}
+
 // A responding animal can return an animated point for a bubble trail.
 export type Responses = WeakMap<Object3D, (frame: Frame) => Object3D | void>;
 export type SwimmingRig = ReturnType<typeof instance>;
 
 function instance(
-  name: Rigged,
+  name: Swimmer,
   source: Group,
   clip: AnimationClip,
   material: ShaderMaterial,
@@ -46,26 +60,27 @@ function instance(
   // the source mesh. Its world position will follow the entire rig.
   const head = skeleton.getObjectByName("Head")!;
   const outlet = new Object3D();
-  if (name === "humpback") outlet.position.set(0, 3.933, 4.369);
-  else outlet.position.set(0, 0.091, 0.331);
-  // Scale carries the relative size of a plume at authoring scale.
-  // The calf inherits the smaller instance transform automatically.
-  outlet.scale.setScalar(name === "humpback" ? 2.18 : 0.446);
-  head.worldToLocal(outlet.position);
+  if (name === "turtle") {
+    // Measured along the head joint to the nostrils above the beak.
+    outlet.position.set(0, 0.179, -0.006);
+    outlet.scale.setScalar(0.32);
+  } else {
+    if (name === "humpback") outlet.position.set(0, 3.933, 4.369);
+    else outlet.position.set(0, 0.091, 0.331);
+    // The calf inherits the smaller instance transform automatically.
+    outlet.scale.setScalar(name === "humpback" ? 2.18 : 0.446);
+    head.worldToLocal(outlet.position);
+  }
   head.add(outlet);
-  const mixer = new AnimationMixer(skeleton);
-  mixer.clipAction(clip).play();
-  const start = 1 / 24; // the first Blender key is at frame one
-  const swim = (seconds: number) =>
-    mixer.setTime(start + mod(seconds, clip.duration - start));
-  return { animal, skeleton, swim, outlet };
+  return { animal, skeleton, swim: animateRig(skeleton, clip), outlet };
 }
 
 export function riggedAnimals(
   scene: Scene,
   res: Pick<Resources, "rig">,
   env: Environment,
-  name: Rigged,
+  swimmers: Swimmers,
+  name: Swimmer,
   count: number,
   attach: (rig: SwimmingRig, index: number) => void,
 ) {
@@ -73,6 +88,7 @@ export function riggedAnimals(
     const material = animalMaterial(skin, name, env);
     for (let i = 0; i < count; i++) {
       const rig = instance(name, source, clip, material);
+      swimmerContact(swimmers, rig.animal, name);
       scene.add(rig.animal);
       attach(rig, i);
     }

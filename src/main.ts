@@ -52,7 +52,7 @@ const popup = portfolioDialog(
 function updateMotion() {
   root.toggleAttribute("data-still", still);
   popup.updateMotion();
-  director?.refresh();
+  director?.changeMotion();
 }
 prefersStill.addEventListener("change", () => {
   still = prefersStill.matches;

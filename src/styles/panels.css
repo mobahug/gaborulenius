@@ -1,0 +1,206 @@
+/* Keep the landscape in view while reading. The same palette follows
+   the route menu wherever the visitor opens it. */
+@media screen {
+  body:not(.read) dialog {
+    --paper: #0e211b;
+    --light: #94b256;
+    --accent: #f4d18c;
+    --ink: #f3f0e2;
+    --pine: #fff9e9;
+    --rule: #f8f2d734;
+    --on-primary: var(--paper);
+    color-scheme: dark;
+    background:
+      radial-gradient(
+        ellipse at 94% -3%,
+        color-mix(in srgb, var(--light) 21%, transparent),
+        transparent 54%
+      ),
+      linear-gradient(
+        147deg,
+        color-mix(in srgb, var(--paper) 89%, transparent),
+        color-mix(in srgb, var(--paper) 97%, transparent) 67%,
+        var(--paper)
+      );
+    border: 1px solid var(--rule);
+    box-shadow:
+      inset 0 1px 0 #fffff312,
+      0 30px 90px #0005;
+  }
+  body[data-stop="explorer"] dialog {
+    --paper: #032422;
+    --light: #4de3c0;
+    --accent: #b1edd7;
+  }
+  body[data-stop="neural"] dialog {
+    --paper: #062638;
+    --light: #49dbea;
+    --accent: #9eece8;
+  }
+  body[data-stop="experience"] dialog {
+    --paper: #061c31;
+    --light: #52bfea;
+    --accent: #9bdef4;
+  }
+  body[data-stop="skills"] dialog {
+    --paper: #101429;
+    --light: #9085de;
+    --accent: #d7c6ff;
+  }
+  body[data-stop="contact"] dialog {
+    --paper: #2c1723;
+    --light: #f68154;
+    --accent: #ffcca3;
+  }
+  body:not(.read) dialog::backdrop {
+    background: linear-gradient(110deg, #040f0dc9, #04141361 68%, #020b1030);
+    backdrop-filter: blur(1.7px);
+  }
+  body:not(.read) dialog .close {
+    color: var(--pine);
+    border-color: var(--rule);
+    background: color-mix(in srgb, var(--paper) 91%, var(--light));
+    border-radius: 50%;
+  }
+  body:not(.read) dialog .close:hover {
+    color: var(--paper);
+    background: var(--accent);
+  }
+  body:not(.read) dialog .stack li {
+    background: #fbfff708;
+  }
+  body:not(.read) dialog .text-link {
+    color: var(--accent);
+  }
+  body:not(.read) dialog .motion {
+    color: var(--pine);
+  }
+  body:not(.read) dialog:not([data-view="menu"]) .paper {
+    padding-inline: clamp(24px, 4.7vw, 68px);
+  }
+  body:not(.read) :is(#main, .masthead, .hud) {
+    transition: opacity 0.24s;
+  }
+  body:not(.read)[data-dialog] :is(#main, .masthead, .hud) {
+    opacity: 0;
+  }
+  body:not(.read)[data-dialog] .tint {
+    visibility: hidden;
+  }
+  body:not(.read)[data-dialog] .edges {
+    opacity: 0.68;
+  }
+  .route-links span {
+    opacity: 0.86;
+  }
+}
+@media screen and (min-width: 1100px) {
+  body:not(.read) dialog {
+    max-height: 90dvh;
+    margin-inline-start: clamp(42px, 5vw, 120px);
+  }
+  body:not(.read) dialog:not([data-view="menu"]) {
+    width: min(820px, 61vw);
+  }
+  body:not(.read) dialog[data-view="explorer-details"] {
+    width: min(950px, 67vw);
+  }
+  body:not(.read) dialog[data-view="menu"] .paper {
+    padding-block: clamp(30px, 4.7vh, 65px);
+  }
+  body:not(.read) dialog .route-row > a {
+    padding-block: clamp(12px, 1.8dvh, 23px);
+  }
+}
+
+.paper-bar {
+  display: contents;
+}
+.reading-mark {
+  display: none;
+}
+
+/* On small screens the close button would otherwise cover the ends of
+   lines. Give it its own place above the scrolling text. */
+@media screen and (max-width: 1099px) {
+  body:not(.read) dialog:not([data-view="menu"]) {
+    scroll-padding-top: 65px;
+  }
+  @media (min-width: 801px) {
+    body:not(.read) .gallery {
+      top: 77px;
+    }
+  }
+  body:not(.read) dialog:not([data-view="menu"]) .paper-bar {
+    position: sticky;
+    z-index: 6;
+    inset-block-start: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px 10px clamp(24px, 4.7vw, 68px);
+    background: color-mix(in srgb, var(--paper) 89%, var(--light));
+    border-bottom: 1px solid var(--rule);
+  }
+  body:not(.read) dialog:not([data-view="menu"]) .reading-mark {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .reading-mark:before {
+    content: "";
+    width: 24px;
+    height: 1px;
+    background: currentColor;
+  }
+  body:not(.read) dialog:not([data-view="menu"]) .close {
+    position: static;
+    margin: 0;
+    width: 44px;
+    height: 44px;
+    outline-offset: 3px;
+  }
+  body:not(.read) dialog:not([data-view="menu"]) .paper {
+    padding-top: clamp(23px, 3.8vh, 40px);
+  }
+  @supports (animation-timeline: scroll()) {
+    body:not(.read) dialog:not([data-view="menu"]) .paper-bar:after {
+      content: "";
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      transform-origin: left;
+      transform: scaleX(0);
+      background: var(--accent);
+      animation: read-through linear both;
+      animation-timeline: scroll();
+    }
+    @keyframes read-through {
+      to {
+        transform: scaleX(1);
+      }
+    }
+  }
+}
+
+@media screen and (min-width: 1100px) {
+  body:not(.read) dialog:not([data-view="menu"]) .paper {
+    padding-inline: 68px;
+  }
+  body:not(.read) dialog[data-view="story"] .paper {
+    padding-block: clamp(29px, 4.25vh, 56px);
+  }
+  body:not(.read) .detail-profile {
+    margin-bottom: 1.55em;
+  }
+  body:not(.read) .paper .facts {
+    margin-block: 1.22em;
+  }
+}

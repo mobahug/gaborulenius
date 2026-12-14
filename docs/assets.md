@@ -11,34 +11,59 @@ The website serves its optimized GLB models locally from `public/models`. The so
 | File | Source | Treatment |
 | --- | --- | --- |
 | `humpback.glb` | [Grab3D humpback whale](https://grab3d.com/models/animals/humpback-whale/) | 56,200 triangles, custom 11-bone Blender rig, six-second swim. The adult and calf have individual poses, paths and timing. |
-| `clownfish.glb` | [Grab3D clownfish](https://grab3d.com/models/animals/clownfish/) | 5,200 triangles. Pectoral fin and tail movements run per instance. |
+| `clownfish.glb` | [Grab3D clownfish](https://grab3d.com/models/animals/clownfish/) | 5,200 triangles. Four pairs swim among anemones and return to shelter when startled. |
 | `sardine.glb` | [Mint sardine](https://mint.gg/free-3d-models/sardine-fish) | 1,840 and 292 triangles. A second colour treatment adds blue and gold fusiliers. |
 | `butterflyfish.glb` | [Mint longnose butterflyfish](https://mint.gg/free-3d-models/longnose-butterflyfish) | 2,640 triangles. Small groups among the coral heads. |
 | `idol.glb` | [Mint Moorish idol](https://mint.gg/free-3d-models/moorish-idol) | 2,920 triangles. Reef fish with a long dorsal fin. |
 | `parrotfish.glb` | [Mint parrotfish](https://mint.gg/free-3d-models/parrotfish) | 3,180 triangles. Small groups along the reef. |
-| `turtle.glb` | [Grab3D sea turtle](https://grab3d.com/models/animals/sea-turtle/) | 24,800 triangles. Coordinated front flippers and head movement. |
+| `turtle.glb` | [Grab3D sea turtle](https://grab3d.com/models/animals/sea-turtle/) | 26,798 triangles. Twelve-bone Blender rig, two pulls and a glide over eight seconds. |
 | `macaw.glb` | [Grab3D parrot](https://grab3d.com/models/animals/parrot/) | 22,331 triangles. Model placed on a branch with independent head motion. |
 | `conure.glb` | [Mint sun conure](https://mint.gg/free-3d-models/sun-conure-parrot) | 9,340 triangles. Separate wings, primary and secondary feathers are generated at runtime. |
 | `toucan.glb` | [Mint toucan](https://mint.gg/free-3d-models/toucan) | 13,700 triangles. Bill, neck and head turn towards the visitor. |
-| `hummingbird.glb` | [Mint hovering hummingbird](https://mint.gg/free-3d-models/hovering-hummingbird) | 10,700 triangles. Wings rotate about the shoulders during hovering and diving. |
-| `frog.glb` | [Mint poison dart frog](https://mint.gg/free-3d-models/poison-dart-frog) | 8,400 triangles. Breathing, turning and a short hop on the bridge post. |
+| `hummingbird.glb` | [Mint hovering hummingbird](https://mint.gg/free-3d-models/hovering-hummingbird) | 10,700 triangles. Hovering, paired sips at real flower positions and banked flights. |
+| `frog.glb` | [Mint poison dart frog](https://mint.gg/free-3d-models/poison-dart-frog) | 13,500 triangles. Seventeen-bone Blender rig. The leap connects the bridge post to a bending leaf. |
 | `dolphin.glb` | [Mint bottlenose dolphin](https://mint.gg/free-3d-models/bottlenose-dolphin) | 19,230 triangles. The Blender rig straightens the resting pose, then drives a stroke and glide with ten bones. The pod follows curved paths at individual speeds. |
 | `brain.glb` | [Mint brain coral](https://mint.gg/free-3d-models/brain-coral) | 3,890 and 536 triangles. Instanced colonies along the reef channel. |
 
-The manta ray, dragonflies, swifts, seabirds, sea fans, jellyfish and other procedural geometry are created in [the Three.js world](../src/world) at runtime. The morpho butterflies use an original wing texture on paired curved meshes.
+The manta ray, dragonflies, swifts, seabirds, sea fans, jellyfish and other procedural geometry are created in [the Three.js world](../src/world) at runtime. The morpho butterflies have separate upper and lower surfaces on four curved wings, a segmented body, eyes, legs and antennae.
 
-## Editable marine rigs
+### Behaviour and appearance references
 
-The [humpback](../tools/rig-whale.py) and [dolphin](../tools/rig-dolphin.py) scripts share [weighting, animation and export utilities](../tools/marine_rig.py). Use the original high-detail 14 m humpback and the unmodified Mint dolphin linked above. Run the following in a fresh Blender 5.3 background process, substituting the path to Blender if necessary.
+- [Whale irises](https://baleinesendirect.org/en/un-regard-sur-liris/) and [dolphin pupil anatomy](https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.20529) informed the [eye shader](../src/world/eyes.ts). Each species uses its own eye positions in the resting model. The same transform that moves the head moves the eyes. Light reflections follow the viewer and surface. The insects use [compound eyes](../src/world/insect.ts).
+- [Bird blinking](https://pubmed.ncbi.nlm.nih.gov/38067009/) informed the sweep of the third eyelid during head turns. The [blue morpho reference](https://ask.ifas.ufl.edu/publication/IN1101) shows the different wing surfaces.
+- [Manta anatomy](https://mantawatch.com/site/education-zone/appearance/) informed the paired head fins. The [clownfish](https://www.montereybayaquarium.org/visit/exhibits/ocean-in-motion/nestle-and-peek-like-a-clownfish) move between open water and a host anemone.
+- The jellyfish stroke includes a smaller [push on refill](https://pubmed.ncbi.nlm.nih.gov/24101461/). A tap produces a single travelling wash of blue inspired by [the helmet jelly](https://www.montereybayaquarium.org/visit/exhibits/into-the-deep/the-midwater).
+
+## Editable wildlife rigs
+
+The [humpback](../tools/rig-whale.py), [dolphin](../tools/rig-dolphin.py), [turtle](../tools/rig-turtle.py) and [frog](../tools/rig-frog.py) scripts share [weighting, animation and export utilities](../tools/wildlife_rig.py). The site builds from the compressed models in the repository. Blender and the separate packing tools are only needed to change these animations.
+
+To rebuild, start at the repository root with the original GLBs listed above. Use the high-detail 14 m humpback and 1.2 m turtle. Set the input filenames to match your local downloads. Run each script in a fresh Blender 5.3 background process. The optional last path writes an editable project with packed textures and a preview camera.
 
 ```sh
+mkdir -p .work
 blender --background --factory-startup --python-exit-code 1 \
-  --python tools/rig-whale.py -- humpback-whale.glb whale-swim.glb whale-swim.blend
+  --python tools/rig-whale.py -- humpback-whale.glb .work/whale-swim.glb .work/whale-swim.blend
 blender --background --factory-startup --python-exit-code 1 \
-  --python tools/rig-dolphin.py -- bottlenose-dolphin.glb dolphin-swim.glb dolphin-swim.blend
+  --python tools/rig-dolphin.py -- bottlenose-dolphin.glb .work/dolphin-swim.glb .work/dolphin-swim.blend
+blender --background --factory-startup --python-exit-code 1 \
+  --python tools/rig-turtle.py -- sea-turtle.glb .work/turtle-swim.glb .work/turtle-swim.blend
+blender --background --factory-startup --python-exit-code 1 \
+  --python tools/rig-frog.py -- poison-dart-frog.glb .work/frog-leap.glb .work/frog-leap.blend
 ```
 
-The optional last path writes an editable Blender project. The site uses the exported GLBs with additional glTF Transform and meshoptimizer compression. Base colour and normal maps measure 2048 and 1024 px for the whale, 768 and 384 px for the dolphin. Ordinary website builds use the packed models and require no Blender process.
+[Pack the exports](../tools/packing/pack-rig.mjs) with the locked glTF Transform, meshoptimizer and Sharp versions. The output filename selects the joint count and texture sizes. Base colour widths are 2048 px for the whale, 1024 px for the turtle, 768 px for the dolphin and 512 px for the frog. Normal maps use half the corresponding width.
+
+```sh
+npm ci --prefix tools/packing
+node tools/packing/pack-rig.mjs .work/whale-swim.glb public/models/humpback.glb
+node tools/packing/pack-rig.mjs .work/dolphin-swim.glb public/models/dolphin.glb
+node tools/packing/pack-rig.mjs .work/turtle-swim.glb public/models/turtle.glb
+node tools/packing/pack-rig.mjs .work/frog-leap.glb public/models/frog.glb
+npm run check
+```
+
+If you change a mesh, check its [eye coordinates](../src/world/eyes.ts), [bubble outlet](../src/world/rig.ts) and [moving touch targets](../src/world/swimmer-contact.ts). The tests sample vertices on the shipped GLBs through complete strokes. Run `npm run media` after visual changes to refresh the fallback views.
 
 ## Coral specimens
 
@@ -90,4 +115,6 @@ These models and the material maps below come from [Poly Haven under CC0](https:
 
 The [ImageGen prompts](artwork.md) document the original textures and Quick read illustrations. The social card and fallback images are direct captures of the finished Three.js world, regenerated by `npm run media`.
 
-[Soundscape](../src/audio) synthesizes the sound effects using Web Audio. All procedural voices and effects run locally. The six [humpback phrases](../src/audio/whales.ts) use original pitch and amplitude curves, filtered noise and stereo reflections. The National Park Service’s [Glacier Bay hydrophone recordings](https://www.nps.gov/glba/learn/nature/soundclips.htm) informed the timing and harmonic balance of the contact calls. No field recordings are bundled. The self-hosted Cormorant Garamond and DM Sans fonts are provided through Fontsource under the SIL Open Font License. The [bundled notices](../public/third-party-notices.txt) include the licenses of the fonts, Three.js, meshoptimizer and the Vite runtime.
+[Soundscape](../src/audio) synthesizes the sound effects using Web Audio. All procedural voices and effects run locally. The six [humpback phrases](../src/audio/whales.ts) use original pitch and amplitude curves, filtered noise and stereo reflections. The National Park Service’s [Glacier Bay hydrophone recordings](https://www.nps.gov/glba/learn/nature/soundclips.htm) informed the timing and harmonic balance of the contact calls. The [frog trill](../src/audio/dart-trill.ts) follows [measurements of the quiet pulsed calls of Dendrobates tinctorius](https://pmc.ncbi.nlm.nih.gov/articles/PMC6753930/). The [perched bird voices](../src/audio/bird-call.ts) draw on descriptions of the [scarlet macaw](https://parrots.org/encyclopedia/scarlet-macaw/) and [toco toucan](https://ielc.libguides.com/sdzg/factsheets/toco-toucan). No field recordings are bundled.
+
+The self-hosted Cormorant Garamond and DM Sans fonts are provided through Fontsource under the SIL Open Font License. The [bundled notices](../public/third-party-notices.txt) include the licenses of the fonts, Three.js, meshoptimizer and the Vite runtime.

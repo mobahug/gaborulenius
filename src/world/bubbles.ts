@@ -18,6 +18,7 @@ import { aim, newPress } from "./observe";
 // flatten slightly at their poles. The camera moves through them on the dive.
 const vertexShader = `
   uniform float t,intensity;
+  uniform vec3 current;
   uniform vec2 resolution;
   varying float opacity,eccentricity;
   attribute vec2 bubble;
@@ -29,7 +30,7 @@ const vertexShader = `
     vec3 box=vec3(11.,9.,10.);
     vec3 v=vec3(position.x*11.+.081*sin(phase)+.153*sin(t+seed*.09),
         position.y*9.+t*(.746+diameter*14.43),position.z*1.11);
-    vec3 rel=mod(v-cameraPosition,box)-vec3(5.5,4.5,9.95);
+    vec3 rel=mod(v+current-cameraPosition,box)-vec3(5.5,4.5,9.95);
     vec3 loc=cameraPosition+rel;
     vec4 render=modelViewMatrix*vec4(loc,1.);
     float depth=-render.z;
@@ -68,7 +69,7 @@ const fragmentShader = `
 
 // A tap releases a pocket of small air bubbles at the ray's focal point.
 // Rise is in world Y, so it remains vertical when the camera rolls.
-function pockets(scene: Scene, camera: PerspectiveCamera) {
+function pockets(scene: Scene, camera: PerspectiveCamera, current: Vector3) {
   const origins = Array.from({ length: 5 }, () => new Vector4(0, 0, 0, -12));
   const sizes = new Float32Array(origins.length).fill(1);
   const rand = random(149);
@@ -81,6 +82,7 @@ function pockets(scene: Scene, camera: PerspectiveCamera) {
   geometry.setAttribute("position", new Float32BufferAttribute(buffer, 3));
   const uniforms = {
     origins: { value: origins },
+    current: { value: current },
     sizes: { value: sizes },
     t: { value: 0 },
     resolution: { value: 1 },
@@ -95,6 +97,7 @@ function pockets(scene: Scene, camera: PerspectiveCamera) {
       vertexShader: `
     varying float opacity,eccentricity;
     uniform vec4 origins[5];
+    uniform vec3 current;
     uniform float sizes[5];
     uniform float t,resolution;
     void main(){
@@ -104,7 +107,7 @@ function pockets(scene: Scene, camera: PerspectiveCamera) {
       float a=position.x;
       float radius=scale*(.063+.247*position.y)*(1.-exp(-4.4*age));
       float size=scale*(.013+.042*position.z*position.z);
-      vec3 p=birth.xyz;
+      vec3 p=birth.xyz+current;
       p.x+=radius*sin(a)+.053*sin(t*4.25+a)*age;
       p.z+=radius*cos(a)+.027*cos(t*3.47+a)*age;
       p.y+=age*(.57+size*15.)+sin(a*1.72)*.081;
@@ -128,7 +131,7 @@ function pockets(scene: Scene, camera: PerspectiveCamera) {
   let remaining = 0;
   function release(p: Vector3, time: number, scale = 1) {
     sizes[index] = scale;
-    origins[index].set(p.x, p.y, p.z, time);
+    origins[index].set(p.x - current.x, p.y, p.z - current.z, time);
     index = (index + 1) % origins.length;
     last = time;
   }
@@ -163,8 +166,12 @@ function pockets(scene: Scene, camera: PerspectiveCamera) {
   };
 }
 
-export function bubbles(scene: Scene, camera: PerspectiveCamera) {
-  const interact = pockets(scene, camera);
+export function bubbles(
+  scene: Scene,
+  camera: PerspectiveCamera,
+  current: Vector3,
+) {
+  const interact = pockets(scene, camera, current);
   const rand = random(824);
   const points: number[] = [],
     attributes: number[] = [];
@@ -188,6 +195,7 @@ export function bubbles(scene: Scene, camera: PerspectiveCamera) {
     t: { value: 0 },
 
     intensity: { value: 0 },
+    current: { value: current },
 
     resolution: { value: new Vector2() },
   };

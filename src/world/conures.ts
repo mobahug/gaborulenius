@@ -1,3 +1,4 @@
+import { birdBlink } from "./eyes";
 import {
   Group,
   Mesh,
@@ -141,6 +142,7 @@ export function conures(
           body.rotation.x =
             0.718 * fly + 0.063 * crouch + 0.018 * Math.sin(t * 2.273);
           body.material.uniforms.beat.value = t;
+          body.material.uniforms.blink.value = birdBlink(f.time, phase, local);
           body.material.uniforms.attention.value =
             -Math.sign(group.position.x) * aware * (1 - fly);
           body.material.uniforms.flight.value = fly;

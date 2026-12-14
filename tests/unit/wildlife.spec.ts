@@ -1,15 +1,12 @@
-import { readFile } from "node:fs/promises";
+import { rigFixture } from "./rig-fixture";
 import { test, expect } from "@playwright/test";
 import {
   BufferGeometry,
-  MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
   Texture,
   Vector3,
 } from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { tourPosition } from "../../src/scene/tour";
 import type { Frame } from "../../src/scene/timeline";
 import { Swimmers } from "../../src/world/avoidance";
@@ -17,7 +14,7 @@ import { handrail } from "../../src/world/bridge";
 import { conures, perchFlight } from "../../src/world/conures";
 import { environment } from "../../src/world/core";
 import { dolphins } from "../../src/world/dolphins";
-import { steerFish } from "../../src/world/fish-motion";
+import { schoolForces, steerFish } from "../../src/world/fish-motion";
 import { medusae } from "../../src/world/jelly";
 import { dive } from "../../src/world/sea";
 import type { Responses } from "../../src/world/rig";
@@ -63,6 +60,53 @@ test("jellyfish bells clear the camera throughout the ascent, including sideways
   }
   expect(Number.isFinite(nearest)).toBe(true);
   expect(nearest).toBeGreaterThan(0.45);
+});
+
+test("one neighbour pass shares separation and alignment across a school", () => {
+  const fish = [0, 0.14, 0.53, 1.31, 4].map((x, i) => ({
+    pos: new Vector3(x, 0.08 * i, -0.04 * i),
+    dir: new Vector3(Math.sin(i), 0, Math.cos(i)),
+    impulse: new Vector3(0.3, 0, -0.8),
+  }));
+  const size = 0.21,
+    range2 = 1.2,
+    alignment = 0.934;
+  const flock = schoolForces(fish, range2, size, alignment);
+  // Compare with each individual summing its own neighbourhood, including
+  // a fish with no neighbours and two fish starting almost on top of each other.
+  for (let turn = 0; turn < 4; turn++) {
+    const expected = fish.map((a) => {
+      const force = a.impulse.clone(),
+        mid = new Vector3(),
+        heading = new Vector3();
+      let count = 0;
+      for (const b of fish) {
+        if (b === a) continue;
+        const to = a.pos.clone().sub(b.pos);
+        const d = to.lengthSq();
+        if (d > range2) continue;
+        const weight = 1 - d / range2;
+        count += weight;
+        mid.addScaledVector(b.pos, weight);
+        heading.addScaledVector(b.dir, weight);
+        force.addScaledVector(
+          to,
+          Math.min(7, 0.85 / (d + 0.001)) *
+            Math.max(0, 1 - d / (size * size * 4.41)),
+        );
+      }
+      if (count > 0.001) {
+        force.addScaledVector(mid.divideScalar(count).sub(a.pos), 0.146);
+        force.addScaledVector(heading.divideScalar(count), alignment);
+      }
+      return force;
+    });
+    flock();
+    fish.forEach((f, i) => {
+      expect(f.impulse.distanceTo(expected[i])).toBeLessThan(1e-10);
+      f.pos.addScaledVector(f.dir, 0.074);
+    });
+  }
 });
 
 test("a startled fish banks into a turn without flipping or stopping", () => {
@@ -173,26 +217,7 @@ test("a real tap sends both conures across the bridge at staggered times", () =>
 });
 
 test("a real dolphin rig holds its pose across scroll changes and the calf reacts after the caller", async () => {
-  const file = await readFile("public/models/dolphin.glb");
-  // Keep the shipped mesh, armature and keyframes. Only image decoding
-  // requires a browser, so supply a material here without skin textures.
-  const asset = await new GLTFLoader()
-    .setMeshoptDecoder(MeshoptDecoder)
-    .register(() => ({
-      name: "no-images",
-      loadMaterial: async () => new MeshStandardMaterial(),
-    }))
-    .parseAsync(new Uint8Array(file).buffer, "");
-  const res = {
-    rig: (
-      _: string,
-      build: (data: {
-        scene: typeof asset.scene;
-        clip: (typeof asset.animations)[number];
-        skin: typeof skin;
-      }) => void,
-    ) => build({ scene: asset.scene, clip: asset.animations[0], skin }),
-  };
+  const { res } = await rigFixture("dolphin");
   const camera = new PerspectiveCamera(58, 1.47, 0.05, 90);
   camera.position.set(0.1, -7, -19);
   camera.updateMatrixWorld();

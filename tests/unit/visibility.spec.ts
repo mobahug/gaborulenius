@@ -100,6 +100,59 @@ test("both draws cover the same object through a change in resolution", () => {
   expect(caster.count).toBe(3);
 });
 
+test("a camera move only uploads changed instances and their fading coverage", () => {
+  const scene = new Scene(),
+    cam = new PerspectiveCamera(65, 1.6, 0.1, 80);
+  const items = new Instances(new BoxGeometry(), new ShaderMaterial());
+  // One stable placement, one that straddles the LOD band, one far out of frame.
+  for (const [x, z] of [
+    [0, -3],
+    [0, -9],
+    [40, -8],
+  ])
+    items.put(x, 0, z, 1, 1, 1, 0, 0, 0, 0.7, 0.5, 0.3);
+  const draw = items.passage(scene, cam, {
+    distant: new BoxGeometry(),
+    changeAt: 6.5,
+    maxDistance: 27,
+  });
+  const [near, far] = scene.children as InstancedMesh[];
+  draw();
+  const version = () =>
+    [near, far].flatMap((m) => [
+      m.instanceMatrix.version,
+      m.instanceColor!.version,
+    ]);
+  expect([near.count, far.count]).toEqual([2, 1]);
+  const start = version();
+  const weight = near.geometry.getAttribute("instanceCover");
+  const opacity = weight.getX(1);
+  cam.position.z = -0.12;
+  draw();
+  expect(weight.getX(1)).toBeGreaterThan(opacity);
+  expect(version()).toEqual(start);
+  // Walk past the first instance. The second now fills the first slot.
+  near.instanceMatrix.clearUpdateRanges();
+  near.instanceColor!.clearUpdateRanges();
+  cam.position.z = -5;
+  draw();
+  expect([near.count, far.count]).toEqual([1, 0]);
+  expect(near.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 16 }]);
+  expect(near.instanceColor!.updateRanges).toEqual([{ start: 0, count: 3 }]);
+  const placed = new Matrix4();
+  near.getMatrixAt(0, placed);
+  expect(placed.elements[14]).toBe(-9);
+  expect(weight.getX(0)).toBe(1);
+  cam.position.z = 0;
+  draw();
+  expect([near.count, far.count]).toEqual([2, 1]);
+  near.getMatrixAt(0, placed);
+  expect(placed.elements[14]).toBe(-3);
+  near.getMatrixAt(1, placed);
+  expect(placed.elements[14]).toBe(-9);
+  expect(weight.getX(1)).toBe(opacity);
+});
+
 test("the submerged frustum includes the full wet strip at any field of view", () => {
   const cam = new PerspectiveCamera(68, 0.46, 0.03, 67);
   cam.position.set(-0.35, -4, -1);

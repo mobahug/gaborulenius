@@ -53,7 +53,7 @@ test("the document can be read with scripting turned off", async ({
 
 test("one bad model can’t disable the remaining 3D world", async ({ page }) => {
   let requests = 0;
-  await page.route("**/models/frog.glb", async (route) => {
+  await page.route("**/models/frog.glb*", async (route) => {
     requests++;
     await route.fulfill({
       status: 200,
@@ -137,7 +137,7 @@ for (const [url, first, model, destination, p] of [
         release = resolve;
       });
       let waiting = false;
-      await page.route("**/models/" + model + ".glb", async (r) => {
+      await page.route("**/models/" + model + ".glb*", async (r) => {
         waiting = true;
         await gate;
         await r.continue();

@@ -1,4 +1,5 @@
 import {
+  type BufferAttribute,
   type BufferGeometry,
   Color,
   Euler,
@@ -32,6 +33,51 @@ export function visibleVolume(
   return volume.setFromProjectionMatrix(
     matrix.multiply(cam.matrixWorldInverse),
   );
+}
+
+// The camera can move and change a fade without changing which trees
+// occupy the visible slots. Keep each slot on the GPU until it is reused.
+function visibleBatch(mesh: InstancedMesh, source: Instances, blend: boolean) {
+  const weight = blend ? coverage(mesh) : undefined;
+  const ids = new Int32Array(mesh.instanceMatrix.count).fill(-1);
+  let count = 0,
+    first = Infinity,
+    last = 0,
+    firstFade = Infinity,
+    lastFade = 0;
+  function upload(attribute: BufferAttribute, start: number, end: number) {
+    const size = attribute.itemSize;
+    attribute.addUpdateRange(start * size, (end - start) * size);
+    attribute.needsUpdate = true;
+  }
+  return {
+    add(index: number, opacity: number) {
+      if (ids[count] !== index) {
+        ids[count] = index;
+        mesh.setMatrixAt(count, source.transforms[index]);
+        mesh.setColorAt(count, source.colors[index]);
+        first = Math.min(first, count);
+        last = count + 1;
+      }
+      if (weight && weight.getX(count) !== Math.fround(opacity)) {
+        weight.setX(count, opacity);
+        firstFade = Math.min(firstFade, count);
+        lastFade = count + 1;
+      }
+      count++;
+    },
+    commit() {
+      mesh.count = count;
+      mesh.visible = count > 0;
+      if (first < last) {
+        upload(mesh.instanceMatrix, first, last);
+        upload(mesh.instanceColor!, first, last);
+      }
+      if (weight && firstFade < lastFade) upload(weight, firstFade, lastFade);
+      count = last = lastFade = 0;
+      first = firstFade = Infinity;
+    },
+  };
 }
 
 // Compose each placement directly. The batch only retains the matrix and
@@ -112,9 +158,8 @@ export class Instances {
       distant.count = 0;
       scene.add(distant);
     }
-    const nearWeight =
-      distant || lod?.maxDistance ? coverage(stack) : undefined;
-    const farWeight = distant ? coverage(distant) : undefined;
+    const near = visibleBatch(stack, this, !!(distant || lod?.maxDistance)),
+      far = distant ? visibleBatch(distant, this, true) : undefined;
     if (lod?.detail) {
       stack.layers.set(2);
       distant?.layers.set(2);
@@ -169,8 +214,6 @@ export class Instances {
       aspect = cam.aspect;
       previousHeight = height;
       visibleVolume(cam, height, matrix, frustum);
-      let n = 0,
-        far = 0;
       for (let i = 0; i < volumes.length; i++) {
         const bound = volumes[i];
         if (!frustum.intersectsSphere(bound)) continue;
@@ -179,32 +222,11 @@ export class Instances {
         const alpha = visibility(distance, limit, radius);
         if (alpha <= 0) continue;
         const t = distant ? detailMix(distance, changeAt, radius) : 0;
-        if (distant && t > 0) {
-          distant.setMatrixAt(far, this.transforms[i]);
-          farWeight?.setX(far, -t * alpha);
-          distant.setColorAt(far++, this.colors[i]);
-        }
-        if (t < 1) {
-          stack.setMatrixAt(n, this.transforms[i]);
-          nearWeight?.setX(n, (1 - t) * alpha);
-          stack.setColorAt(n++, this.colors[i]);
-        }
+        if (t > 0) far?.add(i, -t * alpha);
+        if (t < 1) near.add(i, (1 - t) * alpha);
       }
-      if (nearWeight && n) nearWeight.needsUpdate = true;
-      if (farWeight && far) farWeight.needsUpdate = true;
-      function commit(mesh: InstancedMesh, count: number) {
-        mesh.count = count;
-        mesh.visible = count > 0;
-        if (!count) return;
-        mesh.instanceMatrix.clearUpdateRanges();
-        mesh.instanceMatrix.addUpdateRange(0, count * 16);
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.instanceColor!.clearUpdateRanges();
-        mesh.instanceColor!.addUpdateRange(0, count * 3);
-        mesh.instanceColor!.needsUpdate = true;
-      }
-      commit(stack, n);
-      if (distant) commit(distant, far);
+      near.commit();
+      far?.commit();
     };
   }
   private shadowBatch(

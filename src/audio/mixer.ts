@@ -1,5 +1,12 @@
 import { smooth } from "../lib/math";
-import { footfalls, immersion, type PlayEffect } from "../scene/timeline";
+import {
+  footfalls,
+  immersion,
+  openAir,
+  type PlayEffect,
+} from "../scene/timeline";
+import { birdCalls } from "./bird-call";
+import { frogVoices } from "./dart-trill";
 import { createGraph } from "./graph";
 import { canopyVoices } from "./canopy";
 import { waterVoices } from "./water";
@@ -12,7 +19,7 @@ export function createMixer(ctx: AudioContext) {
     pan,
     filter,
     master,
-    limiter,
+    dryEffects,
     air,
     forest,
     waterfall,
@@ -23,6 +30,8 @@ export function createMixer(ctx: AudioContext) {
     envelope,
     chirp,
   } = graph;
+  const frog = frogVoices(graph),
+    answerBird = birdCalls(graph);
   const { bird, insects, canopyGust, step } = canopyVoices(graph);
   const { whale, bubbles, splash, breaker } = waterVoices(graph);
   let nextBird = 0,
@@ -40,16 +49,31 @@ export function createMixer(ctx: AudioContext) {
   function travel(p: number) {
     const now = ctx.currentTime;
     const depth = immersion(p);
-    const jungle = 1 - smooth(1.4, 2.62, p);
-    const falls = smooth(0.55, 2, p) * (1 - depth) * (1 - smooth(2.4, 3.1, p));
-    const adjust = (param: AudioParam, value: number) =>
-      param.setTargetAtTime(value, now, 0.095);
+    // Close the outdoor mix just before the moving waterline reaches
+    // the ears. Use mean depth so individual wave crests don't flicker.
+    const open = openAir(p);
+    const jungle = (1 - smooth(1.4, 2.52, p)) * open;
+    const falls = smooth(0.55, 2, p) * (1 - smooth(2.38, 2.512, p)) * open;
+    const adjust = (param: AudioParam, value: number) => {
+      if (value > 0) {
+        param.cancelScheduledValues(now);
+        param.setTargetAtTime(value, now, 0.057);
+      } else if (previous < 0 || param.value > 0) {
+        // A target alone has an exponential tail. End each release at
+        // exact silence, including after a jump or a muted scene change.
+        const level = previous < 0 ? 0 : param.value;
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(level, now);
+        param.linearRampToValueAtTime(0, now + 0.023);
+      }
+    };
     if (previous !== p) {
-      adjust(forest.gain, jungle + 0.16 * smooth(5.5, 5.86, p));
+      adjust(forest.gain, jungle + open * 0.16 * smooth(5.5, 5.86, p));
       adjust(waterfall.gain, falls);
-      adjust(surf.gain, smooth(5.43, 6, p) * 0.8);
-      adjust(air.frequency, 150 + 12500 * Math.pow(1 - depth, 3));
-      adjust(sea.gain, depth);
+      adjust(surf.gain, open * smooth(5.436, 6, p) * 0.8);
+      adjust(dryEffects.gain, open);
+      adjust(air.frequency, 246 + 12400 * Math.pow(open, 2.28));
+      adjust(sea.gain, smooth(0.025, 0.61, depth));
       adjust(
         pod.gain,
         0.39 + 0.73 * smooth(3.15, 3.8, p) * (1 - smooth(4.48, 5.39, p)),
@@ -114,6 +138,10 @@ export function createMixer(ctx: AudioContext) {
     lastReply = -6;
   const effect: PlayEffect = (kind, x) => {
     const t = ctx.currentTime + 0.008;
+    if (kind === "frog" || kind === "hop" || kind === "land") {
+      frog(pan(0.76 * x, dryEffects), t, kind);
+      return;
+    }
     if (t - lastEffect < 0.21) return;
     lastEffect = t;
     if (kind === "takeoff") {
@@ -152,7 +180,8 @@ export function createMixer(ctx: AudioContext) {
       }
       return;
     }
-    const pos = pan(x * 0.76, limiter);
+    const wet = kind === "dolphin" || kind === "bubbles";
+    const pos = pan(x * 0.76, wet ? sea : dryEffects);
     if (kind === "drop") {
       const hz = rand(425, 533);
       chirp(pos, t, 0.091, hz * 0.39, hz * 0.89, hz * 1.13, 0.089);
@@ -175,31 +204,7 @@ export function createMixer(ctx: AudioContext) {
           0.012,
         );
       }
-    } else {
-      const frog = kind === "frog",
-        start = frog ? 1344 : 833;
-      for (let i = 0; i < (frog ? 4 : 2); i++) {
-        const hz = start * rand(0.97, 1.06);
-        chirp(
-          pos,
-          t + i * (frog ? 0.112 : 0.242),
-          frog ? 0.074 : 0.216,
-          hz * 0.743,
-          hz * (frog ? 1.13 : 1.55),
-          hz * 0.76,
-          0.043,
-        );
-        chirp(
-          pos,
-          t + i * (frog ? 0.112 : 0.242),
-          frog ? 0.074 : 0.216,
-          hz * 1.486,
-          hz * (frog ? 2.26 : 3.1),
-          hz * 1.52,
-          0.012,
-        );
-      }
-    }
+    } else answerBird(pos, t, kind);
   };
   return {
     effect,

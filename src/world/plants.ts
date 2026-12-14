@@ -282,6 +282,7 @@ export function vegetation(
       }
       branches.tube(pts, rad, 5, liana, 1.234, 2);
     }
+    return trunk;
   }
 
   function plant(

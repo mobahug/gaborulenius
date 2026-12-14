@@ -55,7 +55,7 @@ export function blade(kind: Species, low = false) {
     });
   }
   if (kind === "petal") {
-    return surface(low ? 3 : 6, low ? 5 : 10, (u, v) => {
+    return surface(low ? 4 : 9, low ? 7 : 15, (u, v) => {
       const x = 2 * u - 1;
       const w = Math.pow(Math.sin(Math.PI * (0.044 + 0.951 * v)), 0.623);
       const rim = 0.043 * Math.cos(x * 7.7) * v * v * v * v;
@@ -108,36 +108,37 @@ export function leaves(env: Environment, res: Resources) {
     red = leafShader("blossom", env, res);
   const petals = leafShader("petal", env, res),
     spears = leafShader("spear", env, res);
-  const types: Species[] = [
-    "canopy",
-    "coconut",
-    "fern",
-    "monstera",
-    "elephant",
-    "heliconia",
-    "banana",
-    "blossom",
-    "petal",
-    "spear",
-  ];
-  const clusters = types.map(
-    (sp, i) =>
-      new Instances(
-        blade(sp),
-        [canopy, palm, palm, broad, broad, broad, broad, red, petals, spears][
-          i
-        ],
-      ),
+  const high = { changeAt: 9.84, maxDistance: 74, castOn: canopyLayer };
+  const undergrowth = {
+    changeAt: 5.86,
+    maxDistance: 43.8,
+    castOn: canopyLayer,
+  };
+  const low = { changeAt: 3.04, maxDistance: 24.7, detail: true };
+  // Keep the entire blossom, including its lip, in the same resolution
+  // while a butterfly settles or the hummingbird reaches into the flower.
+  const beds = {
+    canopy: [canopy, high],
+    coconut: [palm, high],
+    fern: [palm, undergrowth],
+    monstera: [broad, undergrowth],
+    elephant: [broad, undergrowth],
+    heliconia: [broad, undergrowth],
+    banana: [broad, undergrowth],
+    blossom: [red, low],
+    petal: [petals, { ...low, changeAt: 6.784 }],
+    spear: [spears, low],
+  } as const;
+  const types = Object.keys(beds) as Species[];
+  const clusters = new Map(
+    types.map((kind) => [kind, new Instances(blade(kind), beds[kind][0])]),
   );
-  const locate = (kind: Species) => clusters[types.indexOf(kind)];
+  const locate = (kind: Species) => clusters.get(kind)!;
   const install = (scene: Scene, cam: PerspectiveCamera) => {
-    const calls = clusters.map((batch, i) =>
-      batch.passage(scene, cam, {
-        distant: blade(types[i], true),
-        changeAt: i < 2 ? 9.84 : i > 6 ? 3.04 : 5.86,
-        maxDistance: i < 2 ? 74 : i > 6 ? 24.7 : 43.8,
-        detail: i > 6,
-        castOn: i <= 6 ? canopyLayer : undefined,
+    const calls = types.map((kind) =>
+      locate(kind).passage(scene, cam, {
+        distant: blade(kind, true),
+        ...beds[kind][1],
       }),
     );
     return () => calls.forEach((show) => show());

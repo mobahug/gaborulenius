@@ -5,14 +5,35 @@ import {
   Points,
   Scene,
   ShaderMaterial,
+  Vector3,
 } from "three";
-import { random } from "../lib/math";
+import { clamp, random, smooth } from "../lib/math";
+import type { Frame } from "../scene/timeline";
 
 import { commonGLSL, type Environment } from "./core";
 
+// The camera tracks the passing animals. Let particles and detached
+// bubbles stream past together to show the water moving relative to them.
+// Integrate velocity instead of multiplying the chapter by elapsed time,
+// which would sweep the whole volume sideways on a scroll or tab resume.
+export function seaCurrent() {
+  const offset = new Vector3();
+  let stamp = 0;
+  function carry({ time, p, still }: Frame) {
+    const dt = still ? 0 : clamp(time - stamp, 0, 0.104);
+    stamp = time;
+    const channel = smooth(3.38, 3.951, p) * (1 - smooth(4.398, 4.604, p));
+    const deep = smooth(4.397, 4.611, p) * (1 - smooth(4.819, 5.206, p));
+    offset.x += dt * (0.103 + 0.577 * channel - 0.636 * deep);
+    offset.z -= dt * (0.093 * channel + 0.518 * deep);
+    return offset;
+  }
+  return { offset, carry };
+}
+
 // Distribute suspended specks in a repeating volume. Wrapping happens at
 // zero opacity on each of its six faces, even when travelling backwards.
-export function motes(scene: Scene, env: Environment, marine: boolean) {
+export function motes(scene: Scene, env: Environment, marine?: Vector3) {
   const rand = random(marine ? 1936 : 24);
   const coords: number[] = [],
     vals: number[] = [];
@@ -26,7 +47,7 @@ export function motes(scene: Scene, env: Environment, marine: boolean) {
   const particles = new Points(
     geo,
     new ShaderMaterial({
-      uniforms: env,
+      uniforms: marine ? { ...env, current: { value: marine } } : env,
       defines: marine ? { SEA: 1 } : {},
       depthWrite: false,
       transparent: true,
@@ -35,6 +56,9 @@ export function motes(scene: Scene, env: Environment, marine: boolean) {
         commonGLSL +
         `
       attribute vec3 seed;
+      #ifdef SEA
+        uniform vec3 current;
+      #endif
       varying vec3 shade;
       varying float strength,soft;
       void main(){
@@ -44,7 +68,7 @@ export function motes(scene: Scene, env: Environment, marine: boolean) {
         vec3 p=span*position+ripple;
         #ifdef SEA
           p.y+=seconds*(seed.z-.49)*.282;
-          p.x+=.103*seconds;
+          p+=current;
         #else
           p+=vec3(seconds*.118,seconds*(.137+.082*seed.z),seconds*.053);
         #endif

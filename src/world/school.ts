@@ -5,12 +5,12 @@ import type { Swimmers, AvoidTerrain } from "./avoidance";
 import type { Environment, Update } from "./core";
 import type { Resources } from "./resources";
 import { type Fish, shoal } from "./shoal";
-import { steerFish } from "./fish-motion";
+import { schoolForces, steerFish } from "./fish-motion";
 import { bands } from "./waterline";
 import { aim, approach } from "./observe";
 
 interface School {
-  kind: Fish;
+  kind: Exclude<Fish, "clownfish">;
   bait?: boolean;
   count: number;
   seed: number;
@@ -19,22 +19,6 @@ interface School {
   size: number;
 }
 const groups: School[] = [
-  {
-    kind: "clownfish",
-    count: 5,
-    seed: 42,
-    center: new Vector3(-1.29, -4.731, -11.982),
-    radius: 1.04,
-    size: 0.167,
-  },
-  {
-    kind: "clownfish",
-    count: 4,
-    seed: 65,
-    center: new Vector3(2.289, -3.327, -7.274),
-    radius: 1.054,
-    size: 0.149,
-  },
   {
     kind: "butterflyfish",
     count: 3,
@@ -166,7 +150,6 @@ function school(
   const speed = {
     sardine: 1.179,
     fusilier: 0.885,
-    clownfish: 0.264,
     parrotfish: 0.389,
     butterflyfish: 0.314,
     idol: 0.496,
@@ -214,11 +197,14 @@ function school(
     bank: 0,
     stroke: rand() * 6.28,
   }));
+  const flock = schoolForces(
+    fish,
+    Math.min(radius * radius * 0.824, bait ? 0.945 : 3.896),
+    size,
+    reef ? 0.254 : bait ? 0.921 : 1.475,
+  );
   const test = new Vector3(),
     target = new Vector3(),
-    push = new Vector3(),
-    mid = new Vector3(),
-    follow = new Vector3(),
     ray = new Vector3(),
     tap = new Vector3(),
     past = new Vector3(),
@@ -261,7 +247,6 @@ function school(
       target.x = center.x + 1.31 * Math.sin(time * 0.432 + salt);
       target.z = center.z + 0.829 * Math.sin(time * 0.261);
     }
-    const range2 = Math.min(radius * radius * 0.824, bait ? 0.945 : 3.896);
     for (let i = 0; i < n; i++) {
       const a = fish[i],
         v = a.impulse;
@@ -281,34 +266,11 @@ function school(
         v.y *= 2.147;
         v.x += 0.34 * Math.cos(0.277 * time + salt);
       } else v.y += 0.136 * Math.cos(a.phase + 0.823 * time);
-      mid.set(0, 0, 0);
-      follow.set(0, 0, 0);
-      let count = 0;
-      for (let j = 0; j < n; j++) {
-        if (j === i) continue;
-        const b = fish[j];
-        test.subVectors(a.pos, b.pos);
-        const d = test.lengthSq();
-        if (d > range2) continue;
-        const closeness = 1 - d / range2;
-        push
-          .copy(test)
-          .multiplyScalar(
-            Math.min(7, 0.85 / (d + 0.001)) *
-              Math.max(0, 1 - d / (size * size * 4.41)),
-          );
-        v.add(push);
-        mid.addScaledVector(b.pos, closeness);
-        follow.addScaledVector(b.dir, closeness);
-        count += closeness;
-      }
-      if (count > 0.001) {
-        v.addScaledVector(mid.divideScalar(count).sub(a.pos), 0.146);
-        v.addScaledVector(
-          follow.divideScalar(count),
-          reef ? 0.254 : bait ? 0.921 : 1.475,
-        );
-      }
+    }
+    flock();
+    for (let i = 0; i < n; i++) {
+      const a = fish[i],
+        v = a.impulse;
       test.copy(a.pos).addScaledVector(a.dir, 0.57 * velocity);
       avoid(test, v, a.scale);
       let alarm = others.steer(test, a.dir, a.scale, v);

@@ -1,4 +1,4 @@
-"""Shared utilities for the two background Blender rig exports."""
+"""Shared utilities for the background Blender rig exports."""
 import sys
 from pathlib import Path
 
@@ -11,13 +11,15 @@ def smooth(a, b, x):
     return u*u*(3.-2.*u)
 
 
-class MarineRig:
-    def __init__(self, species, genus, name):
+class WildlifeRig:
+    def __init__(self, species, genus, name, motion="swim"):
         source, self.output, *project = [Path(p).resolve() for p in sys.argv[sys.argv.index("--") + 1:]]
         assert bpy.app.background and not bpy.data.filepath and source != self.output
         self.project = project[0] if project else None
         startup = bpy.context.scene
-        self.scene = bpy.data.scenes.new("Pelagic | " + species)
+        self.motion = motion
+        collection = "Pelagic" if motion == "swim" else "Wildlife"
+        self.scene = bpy.data.scenes.new(f"{collection} | {species}")
         self.scene.world = startup.world.copy()
         bpy.context.window.scene = self.scene
         bpy.data.scenes.remove(startup)
@@ -54,15 +56,18 @@ class MarineRig:
     def bind(self):
         bpy.ops.object.mode_set(mode="OBJECT")
         self.body.parent = self.rig
-        deform = self.body.modifiers.new(name="Swim", type="ARMATURE")
+        deform = self.body.modifiers.new(name=self.motion.capitalize(), type="ARMATURE")
         deform.object = self.rig
         self.scene.render.fps = 24
         return {b.name: self.body.vertex_groups.new(name=b.name) for b in self.rig.data.bones}
 
     def pose(self, name, frame, x=0., y=0., z=0.):
+        q = Quaternion((1, 0, 0), x) @ Quaternion((0, 1, 0), y) @ Quaternion((0, 0, 1), z)
+        self.rotation(name, frame, q)
+
+    def rotation(self, name, frame, q):
         b = self.rig.pose.bones[name]
         basis = b.bone.matrix_local.to_quaternion()
-        q = Quaternion((1, 0, 0), x) @ Quaternion((0, 1, 0), y) @ Quaternion((0, 0, 1), z)
         b.rotation_mode = "QUATERNION"
         b.rotation_quaternion = basis.inverted() @ q @ basis
         b.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=name)
@@ -70,7 +75,7 @@ class MarineRig:
     def store(self, frames, step, length, center):
         scene, rig, body = self.scene, self.rig, self.body
         scene.frame_start, scene.frame_end = 1, frames + 1
-        rig.animation_data.action.name = self.name + " swim"
+        rig.animation_data.action.name = self.name + " " + self.motion
         scene.frame_set(1)
         body.select_set(True)
         if self.project:
@@ -107,8 +112,8 @@ class MarineRig:
         light = bpy.data.objects.new("Surface", lamp)
         light.rotation_euler = (.46, .52, .48)
         scene.collection.objects.link(light)
-        camera_data = bpy.data.cameras.new("Swim")
-        camera = bpy.data.objects.new("Swim", camera_data)
+        camera_data = bpy.data.cameras.new(self.motion.capitalize())
+        camera = bpy.data.objects.new(self.motion.capitalize(), camera_data)
         scene.collection.objects.link(camera)
         camera.location = (19*scale, -8.6*scale, center-1.95*scale)
         camera.rotation_euler = (Vector((0, 0, center+.2*scale))-camera.location).to_track_quat('-Z','Y').to_euler()

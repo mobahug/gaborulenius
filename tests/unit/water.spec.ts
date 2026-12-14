@@ -1,0 +1,132 @@
+import { expect, test } from "@playwright/test";
+import { dragonflies } from "../../src/world/fliers";
+import { InstancedMesh, Matrix4, Scene, PerspectiveCamera } from "three";
+import type { Frame } from "../../src/scene/timeline";
+import { environment } from "../../src/world/core";
+import { WavePatch } from "../../src/world/wave-patch";
+import { walk } from "../../src/world/route";
+import { disturbances } from "../../src/world/water-contact";
+
+const env = environment();
+function observer() {
+  const view = new PerspectiveCamera(65, 1.6, 0.01, 170);
+  const hits: number[][] = [],
+    strokes: number[][] = [];
+  const point = disturbances(
+    (...values) => hits.push(values),
+    (...values) => strokes.push(values),
+    env,
+  );
+  const f: Frame = {
+    time: 30,
+    p: 2.036,
+    cursor: true,
+    pointerX: 0.045,
+    pointerY: 0.573,
+    activity: 1,
+    still: false,
+  };
+  function next(changes: Partial<Frame> = {}) {
+    f.time += 1 / 60;
+    Object.assign(f, changes);
+    walk(view, f, env);
+    point(view, f);
+  }
+  return { hits, strokes, f, next };
+}
+test("a stationary cursor, a camera move and crossing the surface never paint on the water", () => {
+  const { next, hits, strokes } = observer();
+  next();
+  for (let i = 0; i < 60; i++) next({ p: 2.036 + (0.57 * i) / 60 });
+  next({ pointerX: 0.073, wetPress: true, pressTime: 31, press: 1 });
+  next({ p: 6, pointerX: 0.733 });
+  expect(hits).toHaveLength(0);
+  expect(strokes).toHaveLength(0);
+});
+test("a moving hand cuts a continuous wake, distinct from a single tap", () => {
+  const { next, hits, strokes, f } = observer();
+  next();
+  for (let i = 1; i <= 27; i++) next({ pointerX: 0.045 + 0.021 * i });
+  expect(strokes.length).toBeGreaterThan(23);
+  expect(hits).toHaveLength(0);
+  next({ press: 1, hitX: 0.64, hitY: 0.48, pressTime: f.time });
+  next();
+  expect(hits).toHaveLength(1);
+  next({ press: 2, hitY: -0.86, pressTime: f.time });
+  next({ press: 3, p: 1, hitX: 0, hitY: 0.84, pressTime: f.time });
+  next({ press: 4, p: 2, hitY: 0.54, pressTime: f.time, still: true });
+  expect(hits).toHaveLength(1);
+});
+
+test("a depression rebounds, travels out from the hit and settles without edge echoes", () => {
+  const pond = new WavePatch();
+  pond.press(0.25, -47, 0.09, 0.024);
+  const center = () => pond.height(0.25, -47);
+  expect(center()).toBeLessThan(-0.018);
+  let rebound = 0,
+    early = 0,
+    crest = 0,
+    late = 0;
+  for (let i = 1; i <= 180; i++) {
+    pond.step();
+    rebound = Math.max(rebound, center());
+    const wave = Math.abs(pond.height(0.875, -47));
+    if (i < 11) early = Math.max(early, wave);
+    else if (i < 43) crest = Math.max(crest, wave);
+    if (i > 152) late = Math.max(late, wave, Math.abs(center()));
+  }
+  expect(rebound).toBeGreaterThan(0.005);
+  expect(early).toBeLessThan(0.0001);
+  expect(crest).toBeGreaterThan(0.001);
+  expect(late).toBeLessThan(crest * 0.115);
+});
+test("overlapping waves stay in world space while following the cursor across the pool", () => {
+  const both = new WavePatch(),
+    left = new WavePatch(),
+    right = new WavePatch();
+  for (const pond of [left, both]) pond.press(-1.25, 4, 0.09, 0.026);
+  for (const pond of [right, both]) pond.press(0.25, 4, 0.09, 0.026);
+  for (let i = 0; i < 36; i++)
+    for (const pond of [both, left, right]) pond.step();
+  const sample = both.height(-0.5, 4);
+  expect(Math.abs(sample)).toBeGreaterThan(0.001);
+  expect(sample).toBeCloseTo(left.height(-0.5, 4) + right.height(-0.5, 4), 6);
+  both.press(1.75, 4, 0.09, 0.026);
+  expect(both.height(-0.5, 4)).toBeCloseTo(sample, 6);
+  both.press(-6, -56, 0.09, 0.026);
+  expect(both.height(-0.5, 4)).toBe(0);
+});
+
+test("low dragonflies lift when a ripple passes underneath, other insects stay on course", () => {
+  const view = new PerspectiveCamera(65, 1.6, 0.01, 170),
+    scene = new Scene();
+  let crest = false;
+  const animate = dragonflies(scene, view, env, (x, z) =>
+    crest && x < 0 && z < -45 ? 0.021 : 0,
+  );
+  const frame: Frame = {
+    time: 0,
+    p: 2,
+    pointerX: 0,
+    pointerY: 0,
+    activity: 0,
+    still: false,
+  };
+  function rise(time: number) {
+    const f = { ...frame, time };
+    walk(view, f, env);
+    animate(f);
+    const bodies = scene.children[0] as InstancedMesh;
+    const matrix = new Matrix4();
+    return Array.from({ length: bodies.count }, (_, i) => {
+      bodies.getMatrixAt(i, matrix);
+      return matrix.elements[13];
+    });
+  }
+  const before = rise(9.86);
+  crest = true;
+  const after = rise(9.92);
+  const delta = before.map((y, i) => after[i] - y);
+  expect(Math.max(...delta)).toBeGreaterThan(0.1);
+  expect(Math.max(...delta.slice(0, 2))).toBeLessThan(0.045);
+});

@@ -1,4 +1,6 @@
 export default {
+  loadingJourney: "Ladataan matkaa",
+  skipIntro: "Ohita aloitus",
   navShowParts: "Näytä osion {section} osat",
   navHideParts: "Piilota osion {section} osat",
   navAboutStory: "Tarinani",

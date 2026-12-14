@@ -9,11 +9,34 @@ export function gallery(
   reduce: () => boolean,
 ) {
   let currentShot = 0;
-  function selectShot(i: number) {
+  let pending: HTMLImageElement | undefined;
+
+  // Navigate relative to the latest request even if its image is still in flight.
+  // Keep the visible screenshot, caption and active feature together until paint.
+  async function selectShot(i: number) {
     currentShot = mod(i, explorerScreenshots.length);
-    const figure = paper.querySelector("figure")!;
-    figure.innerHTML = shot(t, currentShot);
     const entry = explorerScreenshots[currentShot];
+    const figure = paper.querySelector(".gallery figure")!;
+    const next = document.createElement("figure");
+    next.innerHTML = shot(t, currentShot);
+    const image = next.querySelector("img")!;
+    pending = image;
+    figure.setAttribute("aria-busy", "true");
+    try {
+      await image.decode();
+    } catch {
+      // A broken screenshot must still have a readable description.
+      if (!image.naturalWidth) {
+        const description = document.createElement("span");
+        description.className = "screen";
+        description.textContent = image.alt;
+        image.replaceWith(description);
+      }
+    }
+    if (pending !== image || !figure.isConnected) return;
+    pending = undefined;
+    figure.replaceChildren(...next.childNodes);
+    figure.removeAttribute("aria-busy");
     const buttons = paper.querySelectorAll<HTMLButtonElement>("[data-screen]");
     buttons.forEach((b, index) => {
       const images: readonly string[] = explorerCapabilities[index].screens;
@@ -46,6 +69,7 @@ export function gallery(
   function reset(anchor?: string) {
     swipe = undefined;
     currentShot = 0;
+    pending = undefined;
     if (!anchor) return;
     const target = Array.from(
       paper.querySelectorAll<HTMLButtonElement>("[data-anchor]"),

@@ -50,7 +50,7 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
     const rising = smooth(5.41, 6, p);
     const flight = clamp((p - 5.3) / 0.7);
     cam.position.set(
-      f.pointerX * 0.271 + active * 0.117 * Math.cos(t * 0.498),
+      active * 0.117 * Math.cos(t * 0.498),
       waterY +
         0.132 +
         rising * 1.14 +
@@ -76,8 +76,12 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
     const hand = smooth(1.95, 2.286, p);
     const gap = smooth(0.259, 0.57, p) * (1 - smooth(1.52, 1.79, p));
     const towardFalls = smooth(0.41, 0.938, p) * (1 - smooth(1.07, 1.54, p));
+    // In portrait, look along the right rail as the near post comes
+    // alongside. A frog leaping out over the bank stays in frame.
+    const post = smooth(0.31, 0.459, p) * (1 - smooth(0.476, 0.641, p));
     const yaw =
       turn +
+      0.147 * post * slim +
       (0.087 * gap + 0.066 * towardFalls) * slim +
       0.158 * slim * smooth(1.819, 2.06, p);
     const stride = 0.024 * steps * Math.sin(gait);
@@ -94,8 +98,8 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
     const x = trailX(s) * (1 - smooth(1.86, 2.02, p));
     const floor = s > length ? Math.max(trailY(s), waterY) : trailY(s);
     cam.position.set(
-      x + f.pointerX * (0.196 - 0.111 * gap) + stride + drift,
-      floor + head + nod + float + breath - f.pointerY * 0.068 * (1 - hand),
+      x + stride + drift,
+      floor + head + nod + float + breath,
       -s - 0.014 * steps * Math.sin(gait * 2),
     );
     pitch =
@@ -108,10 +112,10 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
     env.sun.value.set(mix(-0.131, -0.092, slim), 0.254, -1).normalize();
   }
   env.dark.value = dusk ? 1 : 0;
-  const roll = active * 0.0038 * Math.cos(t * 0.51) + f.pointerX * 0.007;
+  const roll = active * 0.0038 * Math.cos(t * 0.51);
   cam.rotation.set(
-    pitch - 0.053 * f.pointerY + (f.pitch ?? 0),
-    -bearing - f.pointerX * 0.071 + (f.yaw ?? 0),
+    pitch + (f.pitch ?? 0),
+    -bearing + (f.yaw ?? 0),
     -roll,
     "YXZ",
   );

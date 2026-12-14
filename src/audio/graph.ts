@@ -36,6 +36,7 @@ export function createGraph(ctx: AudioContext) {
   limiter.connect(master);
   const air = filter("lowpass", 14500, 0.1, limiter);
   const forest = gain(0, air),
+    dryEffects = gain(0, air),
     waterfall = gain(0, air),
     sea = gain(0, limiter),
     surf = gain(0, air);
@@ -50,6 +51,22 @@ export function createGraph(ctx: AudioContext) {
     s.connect(to);
     s.start(time, rand(0, 5));
     if (duration) s.stop(time + duration);
+  }
+  // Finite calls share a mono source. The animal supplies its waveform,
+  // while callers choose the panner, start time and any contact envelope.
+  function playCall(
+    to: AudioNode,
+    time: number,
+    duration: number,
+    render: (samples: Float32Array, rate: number, random: typeof rand) => void,
+  ) {
+    const rate = ctx.sampleRate;
+    const track = ctx.createBuffer(1, Math.ceil(duration * rate), rate);
+    render(track.getChannelData(0), rate, rand);
+    const node = ctx.createBufferSource();
+    node.buffer = track;
+    node.connect(to);
+    node.start(time);
   }
   function bed(
     to: AudioNode,
@@ -66,6 +83,13 @@ export function createGraph(ctx: AudioContext) {
     wave.start();
     source(filter("bandpass", hz, q, a), ctx.currentTime);
   }
+  // Only the distant current passes through this filter. Keep animal
+  // calls, clicks and individual air bubbles clear in the foreground.
+  const current = filter("lowpass", 224, 0.22, sea);
+  const swell = ctx.createOscillator();
+  swell.frequency.value = 0.091;
+  swell.connect(gain(57, current.frequency));
+  swell.start();
   for (const s of [-1, 1]) {
     bed(forest, 0.056, 255, 0.82, rand(0.07, 0.16), s);
     bed(forest, 0.029, 920, 0.87, rand(0.14, 0.46), s);
@@ -73,8 +97,8 @@ export function createGraph(ctx: AudioContext) {
     bed(forest, 0.027, rand(3660, 4380), 20, rand(1.7, 2.7), s);
     bed(waterfall, 0.24, 290, 0.48, 0.13 + s * 0.021, s);
     bed(waterfall, 0.058, 2200, 0.85, 0.15 + s * 0.016, s);
-    bed(sea, 0.57, 73, 0.91, 0.08 + s * 0.012, s);
-    bed(sea, 0.052, 270, 1.1, 0.15 + s * 0.012, s);
+    bed(current, 0.382, 71 + s * 6, 0.93, 0.069 + s * 0.012, s);
+    bed(current, 0.077, 153 + s * 17, 1.67, 0.154 + s * 0.021, s);
     bed(surf, 0.17, 335, 0.46, 0.115 + s * 0.008, s);
   }
   // Diffuse stereo reflections. The deeper voice gets a longer tail.
@@ -140,12 +164,14 @@ export function createGraph(ctx: AudioContext) {
     master,
     limiter,
     air,
+    dryEffects,
     forest,
     waterfall,
     sea,
     surf,
     pod,
     source,
+    playCall,
     canopy,
     basin,
     envelope,
