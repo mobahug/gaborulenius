@@ -7,7 +7,20 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#071811" />
-    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <!--metadata-->
+    <link
+      rel="icon"
+      type="image/x-icon"
+      href="./favicon.ico"
+      sizes="16x16 32x32 48x48"
+    />
+    <link rel="icon" type="image/png" href="./favicon-96.png" sizes="96x96" />
+    <link
+      rel="apple-touch-icon"
+      href="./apple-touch-icon.png"
+      sizes="180x180"
+    />
+    <link rel="manifest" href="./site.webmanifest" />
     <link rel="stylesheet" href="/src/styles/main.css" />
     <script>
       const params = new URLSearchParams(location.search);
@@ -24,6 +37,18 @@
           () => document.documentElement.classList.remove("arriving"),
           12000,
         );
+      }
+      if (isReader) {
+        // Quick read uses a different, responsive cover. Start it before
+        // the reader script runs, without competing with the 3D journey.
+        const art = document.createElement("link");
+        art.rel = "preload";
+        art.as = "image";
+        art.fetchPriority = "high";
+        art.href = matchMedia("(max-width: 600px)").matches
+          ? "./compact/reader/trail.webp"
+          : "./compact/reader/trail-wide.webp";
+        document.head.append(art);
       }
       if (isReader || params.get("lang") === "fi" || location.hash)
         document.documentElement.classList.add("starting");

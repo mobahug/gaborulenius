@@ -1,4 +1,5 @@
 import type { Messages } from "../content/messages";
+import { crossingStep } from "../scene/trail";
 import { openAir, type PlayEffect } from "../scene/timeline";
 import type { createMixer } from "./mixer";
 
@@ -57,10 +58,11 @@ export function soundscape(t: Messages) {
     },
     travel(p: number) {
       const crosses = (openAir(progress) === 0) !== (openAir(p) === 0);
+      // Catch a heel strike on the same frame as the head dip. The
+      // slower ambient clock remains sufficient between contacts.
+      const stepped = enabled && crossingStep(progress, p) !== undefined;
       progress = p;
-      // Do not wait for the next ambient scheduling tick to close the
-      // surface mix when a quick swipe takes the listener underwater.
-      if (crosses && enabled && !document.hidden) update();
+      if ((crosses || stepped) && enabled && !document.hidden) update();
     },
   };
 }

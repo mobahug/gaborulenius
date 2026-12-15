@@ -1,4 +1,4 @@
-import { test, expect, at, position } from "./fixtures";
+import { test, expect, inPageRenderer, at, position } from "./fixtures";
 import { EMAIL } from "../../src/content/seo";
 
 test("chapter links work when styles arrive after the entry script", async ({
@@ -33,6 +33,7 @@ test("chapter links work when styles arrive after the entry script", async ({
 test("no WebGL still has working scenery, navigation and portfolio content", async ({
   page,
 }) => {
+  await inPageRenderer(page);
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });
@@ -136,6 +137,7 @@ for (const [texture, fallback, live, index] of [
 test("losing the graphics context preserves the visitor’s place", async ({
   page,
 }) => {
+  await inPageRenderer(page);
   await page.goto("/#experience");
   await expect(page.locator("canvas.stage")).toBeVisible();
   await page.locator("canvas.stage").evaluate((canvas) => {

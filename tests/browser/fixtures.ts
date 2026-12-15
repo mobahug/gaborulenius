@@ -25,6 +25,21 @@ export const test = base.extend({
   },
 });
 
+// Use the browser's in-page renderer for tests which inspect GL calls in
+// the page, simulate absent WebGL or deliberately lose a drawing context.
+export async function inPageRenderer(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(
+      HTMLCanvasElement.prototype,
+      "transferControlToOffscreen",
+      {
+        configurable: true,
+        value: undefined,
+      },
+    );
+  });
+}
+
 export async function at(page: Page, stop: string) {
   const active = page.locator("#" + stop + " .pane");
   await expect(active).toBeVisible();

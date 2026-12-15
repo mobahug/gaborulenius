@@ -1,10 +1,7 @@
 import { smooth } from "../lib/math";
-import {
-  footfalls,
-  immersion,
-  openAir,
-  type PlayEffect,
-} from "../scene/timeline";
+import { immersion, openAir, type PlayEffect } from "../scene/timeline";
+import { crossingStep, plankAtStep } from "../scene/trail";
+import { bridgeVoice } from "./bridge";
 import { birdCalls } from "./bird-call";
 import { frogVoices } from "./dart-trill";
 import { createGraph } from "./graph";
@@ -32,7 +29,8 @@ export function createMixer(ctx: AudioContext) {
   } = graph;
   const frog = frogVoices(graph),
     answerBird = birdCalls(graph);
-  const { bird, insects, canopyGust, step } = canopyVoices(graph);
+  const { bird, insects, canopyGust, trailStep } = canopyVoices(graph);
+  const bridgeStep = bridgeVoice(graph);
   const { whale, bubbles, splash, breaker, spray, blow } = waterVoices(graph);
   let nextBird = 0,
     nearBird = true,
@@ -42,6 +40,7 @@ export function createMixer(ctx: AudioContext) {
     nextWhale = 0,
     answer = true,
     nextStep = 0,
+    lastFootfall = -1,
     foot = 1,
     previous = -1,
     lastDive = -5,
@@ -117,20 +116,16 @@ export function createMixer(ctx: AudioContext) {
         splash(now, !wasUnder);
         lastDive = now;
       }
-      // Couple footsteps to distance so standing still or easing towards a
-      // reading position cannot produce a run of unnaturally fast steps.
-      const stride = (n: number) => Math.floor(footfalls(n));
-      if (
-        p > 0.025 &&
-        p < 1.829 &&
-        Math.abs(p - previous) < 0.38 &&
-        stride(p) !== stride(previous) &&
-        now > nextStep
-      ) {
-        step(now, foot, p > 0.52 && p < 1.571, stride(p) % 4 === 2);
+      const index = crossingStep(previous, p);
+      if (index !== undefined && now >= nextStep && index !== lastFootfall) {
+        const plank = plankAtStep(index);
+        if (plank === undefined) trailStep(now, foot);
+        else bridgeStep(now + 0.006, foot, plank);
         foot *= -1;
+        lastFootfall = index;
         nextStep = now + 0.26;
       }
+      if (Math.abs(p - previous) > 0.11) lastFootfall = -1;
     }
     previous = p;
   }
@@ -212,7 +207,7 @@ export function createMixer(ctx: AudioContext) {
     effect,
     travel,
     level: (v: number) => {
-      if (v === 0) previous = -1;
+      if (v === 0) previous = lastFootfall = -1;
       master.gain.setTargetAtTime(v, ctx.currentTime, 0.065);
     },
   };

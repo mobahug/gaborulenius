@@ -1,6 +1,7 @@
 import type { PerspectiveCamera } from "three";
-import { clamp, mix, smooth, spline } from "../lib/math";
-import { footfalls, type Frame } from "../scene/timeline";
+import { clamp, mix, smooth } from "../lib/math";
+import type { Frame } from "../scene/timeline";
+import { footfalls, trailPath } from "../scene/trail";
 import { height, length } from "./bridge";
 import { setLens, type Environment } from "./core";
 
@@ -19,25 +20,6 @@ export function trailY(s: number) {
     0.25 * smooth(12.81, 15.72, s - length)
   );
 }
-const path = spline([
-  [0, -14.5, 1.63, -0.127, 0.036],
-  [0.181, -10.51, 1.619, -0.191, -0.056],
-  [0.324, -6.49, 1.59, -0.193, -0.094],
-  [0.522, -0.011, 1.594, -0.156, -0.023],
-  [0.744, 6.357, 1.576, -0.137, 0.029],
-  [1, 13.626, 1.567, -0.144, 0.051],
-  [1.216, 19.561, 1.555, -0.126, 0.138],
-  [1.455, 26.326, 1.57, -0.08, 0.014],
-  [1.571, length, 1.591, -0.231, 0.046],
-  [1.748, 36.64, 1.635, -0.328, 0.049],
-  [1.91, 42.321, 1.565, 0.029, 0.045],
-  [2, 44.38, 1.343, 0.084, 0.013],
-  [2.148, 46.18, 0.941, 0.081, 0.005],
-  [2.26, 47.79, 0.477, 0.047, 0.033],
-  [2.38, 48.921, 0.216, 0.013, 0.046],
-  [2.535, 50.43, 0.107, -0.01, 0.047],
-  [2.8, 53.42, 0.091, -0.033, 0.022],
-]);
 export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
   const p = f.p;
   const dusk = p > 4;
@@ -64,7 +46,7 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
       .set(-0.383 + 0.184 * slim, 0.116 - 0.076 * rising, -1)
       .normalize();
   } else {
-    const [s, head, tilt, turn] = path(p);
+    const [s, head, tilt, turn] = trailPath(p);
     const pace = 1 - 0.847 * smooth(0.074, 0.329, f.speed ?? 0);
     const steps =
       active *
@@ -85,7 +67,8 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
       (0.087 * gap + 0.066 * towardFalls) * slim +
       0.158 * slim * smooth(1.819, 2.06, p);
     const stride = 0.024 * steps * Math.sin(gait);
-    const nod = 0.014 * steps * Math.sin(gait * 2 + 0.391);
+    // The low point follows heel contact as weight rolls onto the toe.
+    const nod = -0.014 * steps * Math.cos(gait * 2 - 0.61);
     const float =
       active *
       (0.048 - 0.033 * smooth(2.26, 2.49, p)) *

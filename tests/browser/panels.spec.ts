@@ -1,4 +1,4 @@
-import { test, expect, at } from "./fixtures";
+import { test, expect, inPageRenderer, at } from "./fixtures";
 
 test("the scene keeps its shading until the popup covers it, including on a quick dismissal", async ({
   page,
@@ -183,6 +183,7 @@ test("reading panels follow the habitat and the short portfolio keeps warm paper
 test("wildlife remains active alongside a desktop panel and rests when a phone panel covers it", async ({
   page,
 }) => {
+  await inPageRenderer(page);
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;
     const find = gl.getUniformLocation,

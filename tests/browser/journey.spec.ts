@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { test, expect, at, position } from "./fixtures";
+import { test, expect, inPageRenderer, at, position } from "./fixtures";
 import { stops } from "../../src/content/chapters";
 test("the live world draws moving 3D geometry with no scenery plates", async ({
   page,
 }) => {
+  await inPageRenderer(page);
   const assets: string[] = [];
   const versions = new Map<string, string | null>();
   page.on("request", (r) => {
@@ -106,6 +107,7 @@ test("the live world draws moving 3D geometry with no scenery plates", async ({
 test("load shedding resizes the 3D passes without clearing the display canvas", async ({
   page,
 }) => {
+  await inPageRenderer(page);
   await page.setViewportSize({ width: 800, height: 500 });
   await page.goto("/#experience");
   const stage = page.locator("canvas.stage");
@@ -141,6 +143,7 @@ test("load shedding resizes the 3D passes without clearing the display canvas", 
 test("rotation keeps the last phone frame until the replacement is drawn", async ({
   page,
 }) => {
+  await inPageRenderer(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#experience");
   const stage = page.locator("canvas.stage");
@@ -208,6 +211,29 @@ test("successive layouts before one paint keep the chapter unless the visitor na
   expect(positions).toEqual({ first: 6960, second: 7680, afterScroll: 1000 });
 });
 
+test("a link to a new chapter during rotation takes priority over an old scroll anchor", async ({
+  page,
+}) => {
+  await page.goto("/#skills");
+  await at(page, "skills");
+  const location = await page.evaluate(() => {
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 844,
+    });
+    for (const section of document.querySelectorAll<HTMLElement>(
+      ".chapter:not(.contact)",
+    ))
+      section.style.height = "2180px";
+    const destination = document.getElementById("neural")!.offsetTop;
+    window.scrollTo(0, destination);
+    window.dispatchEvent(new Event("resize"));
+    return { destination, y: scrollY };
+  });
+  expect(location.y).toBe(location.destination);
+  await at(page, "neural");
+});
+
 test("the shore stays anchored when a rotation clamps scroll before layout", async ({
   page,
 }) => {
@@ -244,6 +270,7 @@ test("the shore stays anchored when a rotation clamps scroll before layout", asy
 test("sliding browser bars resize the drawing buffer only after settling", async ({
   page,
 }) => {
+  await inPageRenderer(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#experience");
   const stage = page.locator("canvas.stage");

@@ -1,4 +1,4 @@
-import { test, expect, at } from "./fixtures";
+import { test, expect, inPageRenderer, at } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 async function pauseModel(page: Page) {
@@ -48,6 +48,56 @@ test("the butterfly waits for real model progress and leaves with the first movi
   await expect(page.locator(".landscapes")).toBeHidden();
 });
 
+test("a data-saving visit can read the cover while its live forest and ocean finish loading", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "connection", {
+      value: { saveData: true },
+    }),
+  );
+  const files = new Set<string>();
+  page.on("request", (r) => files.add(new URL(r.url()).pathname));
+  const model = await pauseModel(page);
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect.poll(() => model.waiting()).toBe(true);
+    await expect(page.locator("canvas.stage")).toBeHidden();
+    await expect(page.locator("#arrival")).toHaveClass(/perched/, {
+      timeout: 6500,
+    });
+    await at(page, "home");
+    await expect(page.locator(".base-art")).toBeVisible();
+    await expect(page.locator(".mode")).toBeVisible();
+    expect(files.has("/compact/scene/stills/trail.webp")).toBe(true);
+    expect(files.has("/scene/stills/trail.jpg")).toBe(false);
+    expect(files.has("/compact/models/macaw.glb")).toBe(true);
+    expect(files.has("/compact/scene/leaflets.webp")).toBe(true);
+    await page.evaluate(() => {
+      const stage = document.querySelector<HTMLCanvasElement>("canvas.stage")!;
+      const cover = document.querySelector<HTMLElement>(".landscapes")!;
+      const observe = () => {
+        if (cover.hidden) return;
+        const alpha = Number(getComputedStyle(stage).opacity);
+        if (!stage.hidden && alpha > 0 && alpha < 1)
+          Reflect.set(window, "blending", true);
+        else requestAnimationFrame(observe);
+      };
+      observe();
+    });
+  } finally {
+    model.resume();
+  }
+  await expect(page.locator("canvas.stage")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".landscapes")).toBeHidden();
+  expect(await page.evaluate(() => Reflect.get(window, "blending"))).toBe(true);
+  await page.locator(".navigation a[href='#experience']").click();
+  await at(page, "experience");
+  await expect(page.locator("canvas.stage")).toBeVisible({ timeout: 15000 });
+  expect(files.has("/compact/models/humpback.glb")).toBe(true);
+  expect(files.has("/models/humpback.glb")).toBe(false);
+});
+
 test("a visitor can dismiss a slow first load, and the 3D scene still starts", async ({
   page,
 }) => {
@@ -79,6 +129,7 @@ test("a visitor can dismiss a slow first load, and the 3D scene still starts", a
 test("the reader, still mode, incoming details and fallback never wait behind a loader", async ({
   page,
 }) => {
+  await inPageRenderer(page);
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null;
   });

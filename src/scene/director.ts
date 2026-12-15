@@ -1,24 +1,15 @@
 import { pad } from "../ui/components";
-import { places, stops, stopNames, scenes } from "../content/chapters";
+import { places, stops, stopNames } from "../content/chapters";
 import type { Messages } from "../content/messages";
 import { clamp, mix } from "../lib/math";
-import {
-  crossing,
-  opacity,
-  progress,
-  type Frame,
-  type PlayEffect,
-} from "./timeline";
+import { opacity, progress, type Frame, type PlayEffect } from "./timeline";
 import { arrival } from "./arrival";
+import { covers } from "./covers";
+import { constrained } from "./connection";
 import { gestures } from "./gestures";
 import { navigation } from "./tour";
 import { follow, caption } from "./easing";
-
-interface Stage {
-  draw(f: Frame): void;
-  resize(projectionOnly?: boolean): void;
-  available(p: number): boolean;
-}
+import { renderer } from "./renderer";
 
 export function direct(
   t: Messages,
@@ -35,9 +26,7 @@ export function direct(
     });
   const panes = chapters.map((c) => c.querySelector<HTMLElement>(".pane")!);
   const body = document.body;
-  const stage = document.querySelector<HTMLCanvasElement>(".stage")!;
-  const art = document.querySelector<HTMLImageElement>(".base-art")!;
-  const layers = document.querySelector<HTMLElement>(".landscapes")!;
+  let stage = document.querySelector<HTMLCanvasElement>(".stage")!;
   const tint = document.querySelector<HTMLElement>(".tint")!;
   const nav = [
     ...document.querySelectorAll<HTMLAnchorElement>(".navigation a"),
@@ -54,46 +43,13 @@ export function direct(
   const titles = stopNames(t);
   const mobile = matchMedia("(max-aspect-ratio: 4/5)");
   const narrow = matchMedia("(max-width: 900px)");
-  const intro = arrival(t);
+  const compact = constrained();
+  const intro = arrival(t, compact);
+  const cover = covers(compact, mobile.media);
   let staticArt = false;
   let finishedLoading = false;
-  const images = new Map<number, HTMLImageElement>([[0, art]]);
-  if (location.hash) art.hidden = true;
-  // The initial HTML paints immediately. Request only the active scene on a
-  // deep link. A normal WebGL visit never downloads the other stills.
-  function poster(i: number) {
-    const cached = images.get(i);
-    if (cached) {
-      // Keep the fallback lazy behind the butterfly. Dismissing early
-      // makes the cover visible, which requests the right image natively.
-      if (
-        cached.loading === "lazy" &&
-        !document.documentElement.classList.contains("arriving")
-      )
-        cached.loading = "eager";
-      if (cached.hidden) cached.hidden = false;
-      return cached;
-    }
-    const name = scenes[i];
-    const picture = document.createElement("picture");
-    const source = document.createElement("source");
-    source.media = mobile.media;
-    source.srcset = "./scene/stills/" + name + "-mobile.jpg";
-    const image = new Image();
-    image.alt = "";
-    image.decoding = "async";
-    image.className = "base-art " + name;
-    picture.append(source, image);
-    image.src = "./scene/stills/" + name + ".jpg";
-    image.style.opacity = "0";
-    layers.append(picture);
-    images.set(i, image);
-    return image;
-  }
-
-  let engine: Stage | undefined;
+  let engine: ReturnType<typeof renderer> | undefined;
   const frame: Frame = {
-    sound,
     p: 0,
     time: 0,
     pointerX: 0,
@@ -135,7 +91,13 @@ export function direct(
     // for which no resize event was sent. Keep the fractional chapter
     // unless a gesture or a link has already chosen a new position.
     const y = window.scrollY;
-    const clamped = viewportChanged && y < lastY && !controls.inputPending();
+    // A scroll to an exact interior anchor can arrive after layout but
+    // before the resize event. It is an intentional destination.
+    const anchored = points.some(
+      (top, i) => i > 0 && i < points.length - 1 && Math.abs(y - top) < 1,
+    );
+    const clamped =
+      viewportChanged && y < lastY && !anchored && !controls.inputPending();
     if (
       previous.length &&
       previous[1] !== points[1] &&
@@ -233,37 +195,15 @@ export function direct(
     tint.style.setProperty("--chapter-opacity", String(alpha));
     meter.style.transform = `scaleX(${(p + 1) / chapters.length})`;
   }
-  function stills(p: number) {
-    const { a, b, amount } = crossing(p);
-    if (amount < 1) poster(a);
-    if (amount > 0) poster(b);
-    images.forEach((img, id) => {
-      img.style.zIndex = String(id);
-      const alpha = id === a && amount < 1 ? 1 : id === b ? amount : 0;
-      if (img.style.opacity !== String(alpha))
-        img.style.opacity = String(alpha);
-    });
-  }
   function paint(changed: boolean) {
     const current = frame.still ? { ...frame, p: Math.round(frame.p) } : frame;
     if (engine?.available(current.p)) {
-      // Setting the canvas dimensions clears it. Apply a burst of resizes
-      // once, immediately before filling the new buffer.
-      if (pendingSize) {
-        engine.resize(pendingSize === "lens");
-        pendingSize = undefined;
-      }
       intro?.transfer(current);
-      engine.draw(current);
-      if (stage.hidden) {
-        stage.hidden = false;
-        layers.hidden = true;
-        intro?.reveal(current.time);
-      }
+      engine.draw(current, pendingSize);
+      pendingSize = undefined;
     } else if (changed || !stage.hidden) {
       stage.hidden = true;
-      layers.hidden = false;
-      stills(current.p);
+      cover.show(current.p);
     }
   }
   function tick(stamp: number) {
@@ -342,65 +282,43 @@ export function direct(
     if (staticArt) return;
     engine = undefined;
     stage.hidden = true;
-    layers.hidden = false;
+    cover.show(frame.still ? Math.round(frame.p) : frame.p);
     staticArt = true;
     body.classList.add("static-art");
     intro?.dismiss();
     refresh();
   }
-  // The cover never waits for the WebGL module. Skip it on older devices.
-  stage.addEventListener("webglcontextlost", (event) => {
-    event.preventDefault();
-    fallback();
-  });
   stage.hidden = true;
-  async function loadStage() {
-    // Depth is needed in the 3D render targets only. The final canvas
-    // receives a single full-screen colour pass.
-    const gl = stage.getContext("webgl2", {
-      antialias: false,
-      alpha: false,
-      depth: false,
-      powerPreference: "high-performance",
+  // Resolve the initial chapter (including aliases and dialog links) before
+  // choosing which habitat's models and shaders to request first.
+  queueMicrotask(() => {
+    engine = renderer(stage, progress(window.scrollY, points), compact, {
+      sound,
+      progress: intro?.progress,
+      replace: (canvas) => {
+        stage = canvas;
+      },
+      lost: fallback,
+      loaded(complete, success, failed) {
+        if (staticArt) return;
+        if (failed && stage.hidden) intro?.dismiss();
+        finishedLoading = complete;
+        if (complete && !success) return fallback();
+        if (stage.hidden) paint(true);
+        wake();
+      },
+      painted(p) {
+        // Only reveal a completed frame. If the visitor has already moved
+        // to another habitat, keep the corresponding fallback in place.
+        const current = frame.still ? Math.round(frame.p) : frame.p;
+        if (!stage.hidden || !engine?.available(current)) return;
+        if (Math.abs(p - current) > 0.5) return wake();
+        stage.hidden = false;
+        cover.handoff(stage, frame.still);
+        intro?.reveal(frame.time);
+        wake();
+      },
     });
-    if (!gl) {
-      fallback();
-      return;
-    }
-    intro?.progress(0.041);
-    const { createStage } = await import("../world/index");
-    if (staticArt) return;
-    const world = createStage(
-      gl,
-      progress(window.scrollY, points),
-      intro?.progress,
-    );
-    async function showWhenReady(loaded: Promise<void>, primary = false) {
-      try {
-        await loaded;
-      } catch (error) {
-        if (primary) intro?.dismiss();
-        console.warn("Using captured scenes for this habitat", error);
-        return;
-      }
-      if (staticArt) return;
-      // Completing the other habitat doesn't require a second draw of
-      // the already visible one in the same animation frame.
-      engine ??= world;
-      if (stage.hidden) paint(true);
-      wake();
-    }
-    await Promise.all([
-      showWhenReady(world.ready, true),
-      showWhenReady(world.complete()),
-    ]);
-    finishedLoading = true;
-    if (!engine) fallback();
-    if (!staticArt) wake();
-  }
-  void loadStage().catch((error) => {
-    console.warn("Using static landscape renderer", error);
-    fallback();
   });
   return {
     jump,

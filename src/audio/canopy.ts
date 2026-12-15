@@ -177,39 +177,13 @@ export function canopyVoices({
       );
     }
   }
-  function creak(t: number, side: number) {
-    const node = pan(side, forest);
-    node.connect(canopy);
-    const d = rand(0.38, 0.72);
-    const f = rand(260, 380);
-    const strain = filter("bandpass", f, 34, envelope(node, t, d, 0.078, 0.31));
-    strain.frequency.setValueAtTime(f * 0.73, t);
-    strain.frequency.exponentialRampToValueAtTime(f, t + d * 0.65);
-    strain.frequency.exponentialRampToValueAtTime(f * 0.9, t + d);
-    source(strain, t, d);
-    for (let i = 0; i < 14; i++) {
-      const progress = (i + 0.5) / 14;
-      const hz = f * (0.79 + 0.29 * progress + rand(-0.034, 0.034));
-      chirp(
-        node,
-        t + d * progress,
-        rand(0.026, 0.068),
-        hz,
-        hz * 1.04,
-        hz * 0.92,
-        0.012 * Math.sin(progress * Math.PI),
-      );
-    }
-  }
-
-  function step(now: number, foot: number, wooden: boolean, creaks: boolean) {
+  function trailStep(now: number, foot: number) {
     const node = pan(foot * 0.35, forest);
-    if (wooden && creaks) creak(now + 0.06, foot * 0.67);
     source(
       filter(
         "bandpass",
-        wooden ? rand(108, 158) : rand(185, 221),
-        wooden ? 2.4 : 1.6,
+        rand(185, 221),
+        1.6,
         envelope(node, now, 0.24, rand(0.49, 0.65), 0.064),
       ),
       now,
@@ -218,7 +192,7 @@ export function canopyVoices({
     source(
       filter(
         "bandpass",
-        wooden ? 610 : 1980,
+        1980,
         0.89,
         envelope(node, now + 0.03, 0.24, 0.092, 0.13),
       ),
@@ -226,5 +200,5 @@ export function canopyVoices({
       0.27,
     );
   }
-  return { step, bird, insects, canopyGust };
+  return { trailStep, bird, insects, canopyGust };
 }

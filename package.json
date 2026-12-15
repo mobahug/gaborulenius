@@ -14,6 +14,7 @@
     "test:unit": "playwright test --config tests/unit --workers=1",
     "format": "prettier --write src tests tools vite.config.ts playwright.config.ts index.html",
     "media": "npm run build && node tools/media.mjs",
+    "brand": "npm run build && node tools/media.mjs --brand",
     "knip": "knip",
     "format:check": "prettier --check src tests tools vite.config.ts playwright.config.ts index.html",
     "check": "npm run format:check && npm run knip && npm test"

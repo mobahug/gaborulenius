@@ -72,7 +72,7 @@ export const canopyLayer = 5;
 export function shadows(
   renderer: ShadowRenderer,
   env: Environment,
-  compact = innerWidth < 700,
+  compact: boolean,
 ) {
   const dynamic = shadowTarget(compact ? 960 : 1280);
   const sky = skylight(renderer, env, compact);

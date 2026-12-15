@@ -8,6 +8,11 @@ import {
   Scene,
   ShaderMaterial,
 } from "three";
+import {
+  deckLength as length,
+  plankCount,
+  plankPitch as pitch,
+} from "../scene/trail";
 import type { Garden } from "./hanging";
 import { random } from "../lib/math";
 
@@ -19,9 +24,7 @@ import { lightingGLSL } from "./sun";
 
 // World units in metres. Both anchor points are permanently fixed.
 // Individual wooden slats are rigid and the rope follows a fixed catenary.
-const plankCount = 108;
-const pitch = 0.276;
-export const length = plankCount * pitch;
+export { length };
 const postX = 0.937;
 export const nearPost = new Vector3(postX + 0.016, 1.5, 0);
 const halfWidth = 0.805;

@@ -4,6 +4,7 @@ import {
   GITHUB_URL,
   INSTAGRAM_URL,
   LINKEDIN_URL,
+  localeFile,
   YOUTUBE_URL,
 } from "../content/seo";
 import type { AppLocale, Messages } from "../content/messages";
@@ -37,8 +38,8 @@ export const list = (items: readonly string[]) =>
   `<ul class="stack">${items.map((x) => `<li>${x}</li>`).join("")}</ul>`;
 export const portrait = (size: number) =>
   `<img class="portrait" src="./images/profile-320.webp" alt="Gábor Ulenius" width="${size}" height="${size}">`;
-const query = (lang: AppLocale, read: boolean) =>
-  `?${lang === "fi" ? "lang=fi" : ""}${read ? (lang === "fi" ? "&read" : "read") : ""}`;
+const portfolioLink = (lang: AppLocale, read: boolean) =>
+  "./" + localeFile(lang) + (read ? "?read" : "");
 export function header(t: Messages, lang: AppLocale, read = false) {
   const links = [
     ["about", t.navAbout],
@@ -52,11 +53,11 @@ export function header(t: Messages, lang: AppLocale, read = false) {
     <nav class="navigation" aria-label="${t.navSections}">${links.map(([id, text]) => `<a href="#${id}">${text}</a>`).join("")}</nav>
     <div class="utilities">
       <div class="languages" role="group" aria-label="${t.navLanguage}">
-        <a hreflang="en" lang="en" aria-label="EN · English" href="${query("en", read)}" ${lang === "en" ? 'aria-current="true"' : ""}>EN</a>
+        <a hreflang="en" lang="en" aria-label="EN · English" href="${portfolioLink("en", read)}" ${lang === "en" ? 'aria-current="true"' : ""}>EN</a>
         <span aria-hidden="true">/</span>
-        <a hreflang="fi" lang="fi" aria-label="FI · Suomi" href="${query("fi", read)}" ${lang === "fi" ? 'aria-current="true"' : ""}>FI</a>
+        <a hreflang="fi" lang="fi" aria-label="FI · Suomi" href="${portfolioLink("fi", read)}" ${lang === "fi" ? 'aria-current="true"' : ""}>FI</a>
       </div>
-      <a class="mode" href="${query(lang, !read)}">${read ? star + t.journey : icon("book") + t.quickRead}</a>
+      <a class="mode" href="${portfolioLink(lang, !read)}">${read ? star + t.journey : icon("book") + t.quickRead}</a>
       <button class="menu-button" aria-label="${t.navMenu}" data-open="menu" aria-haspopup="dialog">${icon("menu")}</button>
     </div>
   </header>`;

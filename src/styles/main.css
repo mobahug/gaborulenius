@@ -4,6 +4,8 @@
 @import "./arrival.css";
 
 :root {
+  --fern: url("./cover/fern.webp");
+  --palm: url("./cover/palm.webp");
   --serif: "Cormorant Garamond Variable", Georgia, "Times New Roman", serif;
   --sans: "DM Sans Variable", Helvetica, Arial, sans-serif;
   --ink: #101d18;

@@ -12,9 +12,10 @@ import { soundscape } from "./audio/soundscape";
 const params = new URLSearchParams(location.search);
 const read =
   params.has("read") && !["0", "false"].includes(params.get("read")!);
-const lang = params.get("lang") === "fi" ? "fi" : "en";
-const t = languages[lang];
 const root = document.documentElement;
+const lang = (params.get("lang") ?? root.lang) === "fi" ? "fi" : "en";
+const changeLanguage = root.lang !== lang;
+const t = languages[lang];
 const app = document.querySelector<HTMLElement>("#app")!;
 const dialog = document.querySelector<HTMLDialogElement>("dialog")!;
 
@@ -23,10 +24,10 @@ let still = prefersStill.matches;
 
 root.lang = lang;
 root.toggleAttribute("data-still", still);
-updateMetadata(lang);
+if (changeLanguage) updateMetadata(lang);
 // The production cover is pre-rendered. Refresh it in Vite development too
 // so changes to the templates are visible without restarting the server.
-if (import.meta.env.DEV || read || lang === "fi")
+if (import.meta.env.DEV || read || changeLanguage)
   app.innerHTML = read ? quickRead(t, lang) : journey(t, lang);
 document.body.classList.toggle("read", read);
 // WebKit can run this module before the stylesheet arrives. Measuring
@@ -55,7 +56,7 @@ const director = read
       t,
       () => still,
       (p) => sound?.travel(p),
-      (kind, x) => sound?.effect(kind, x),
+      (...args) => sound?.effect(...args),
     );
 
 const popup = portfolioDialog(

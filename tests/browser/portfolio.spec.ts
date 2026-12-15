@@ -183,7 +183,7 @@ test("the complete contact section and both languages keep their metadata", asyn
   ]);
   await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
     "href",
-    /\?lang=fi$/,
+    /\/fi\.html$/,
   );
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute(
     "content",
@@ -198,7 +198,7 @@ test("the complete contact section and both languages keep their metadata", asyn
   expect(image.ok()).toBe(true);
   expect(image.headers()["content-type"]).toContain("image/jpeg");
   expect(await (await request.get("/sitemap.xml")).text()).toContain(
-    "?lang=fi",
+    "/fi.html",
   );
   expect(external).toEqual([]);
 });
@@ -235,13 +235,28 @@ test("mobile gallery responds to touch and keeps the selected screen in view", a
   await at(page, "explorer");
 });
 
+test("a phone opening Quick read loads only the small cover and bird", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const files: string[] = [];
+  page.on("request", (r) => files.push(new URL(r.url()).pathname));
+  await page.goto("/fi.html?read", { waitUntil: "networkidle" });
+  await expect(page.locator(".reader h1")).toHaveText("Gábor Ulenius");
+  expect(
+    files.filter((path) => path.startsWith("/compact/reader/")).sort(),
+  ).toEqual(["/compact/reader/macaw.webp", "/compact/reader/trail.webp"]);
+  expect(files.filter((path) => path.startsWith("/scene/"))).toEqual([]);
+  expect(page.workers()).toHaveLength(0);
+});
+
 test("compact reading and legacy anchors remain usable without loading Three.js", async ({
   page,
 }) => {
   const stageRequests: string[] = [];
   page.on("request", (r) => {
     if (
-      /(three-core-|three-renderer-|three-loaders-|world-).*\.js/.test(
+      /(three-core-|three-renderer-|three-loaders-|stage\.worker-|world-).*\.js/.test(
         r.url(),
       ) ||
       /\/(scene\/stills|images\/explorer|models|materials)\//.test(r.url())

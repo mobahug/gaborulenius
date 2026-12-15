@@ -3,13 +3,15 @@ import { BufferGeometry, MeshStandardMaterial, Texture } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-export async function rigFixture(name: string) {
+export async function rigFixture(name: string, compact = false) {
   const skin = {
     geometry: new BufferGeometry(),
     color: new Texture(),
     normal: null,
   };
-  const file = await readFile(`public/models/${name}.glb`);
+  const file = await readFile(
+    `public/${compact ? "compact/" : ""}models/${name}.glb`,
+  );
   // Keep the shipped mesh, armature and keyframes. Only image decoding
   // requires a browser, so supply a material here without skin textures.
   const asset = await new GLTFLoader()

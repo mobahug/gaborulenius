@@ -30,6 +30,7 @@ import { yieldThread } from "./loading";
 
 interface Context {
   visitors: ReturnType<typeof surfaceVisitors>;
+  compact: boolean;
   env: Environment;
   renderer: WebGLRenderer;
   camera: PerspectiveCamera;
@@ -45,18 +46,18 @@ export interface Habitat {
 }
 
 export async function ocean(
-  { env, camera, renderer, visitors }: Context,
+  { env, camera, renderer, visitors, compact }: Context,
   res: Resources,
 ): Promise<Habitat> {
   const scene = new Scene();
-  const focus = caustics(renderer, env);
+  const focus = caustics(renderer, env, compact);
   ceiling(scene, env);
   await yieldThread();
   const current = seaCurrent();
   const disturbance = wake(scene, env, camera, current.offset);
   const habitat = reef(scene, env, res, camera, disturbance.scrape);
   await yieldThread();
-  const bodyShadows = swimmerShadows(renderer, env, scene);
+  const bodyShadows = swimmerShadows(renderer, env, scene, compact);
   const fauna = marineLife(scene, res, env, camera, habitat.avoid);
   await yieldThread();
   visitors.load(res);
@@ -69,7 +70,7 @@ export async function ocean(
     assets: Promise.all([res.ready, habitat.attach()]).then(async () => {
       await yieldThread();
       if (!renderer.getContext().isContextLost())
-        bakeReefLight(renderer, env, habitat.shade);
+        bakeReefLight(renderer, env, habitat.shade, compact);
     }),
     update(f) {
       dive(camera, f, env);
@@ -88,10 +89,10 @@ export async function ocean(
 }
 
 export async function islands(
-  { env, camera, renderer, visitors }: Context,
+  { env, camera, renderer, visitors, compact }: Context,
   res: Resources,
 ): Promise<Habitat> {
-  const sunMap = shadows(renderer, env);
+  const sunMap = shadows(renderer, env, compact);
   const surface = pool(env, renderer, res);
   async function build(dusk: boolean) {
     const scene = new Scene();

@@ -1,3 +1,4 @@
+import type { Setup } from "../scene/renderer";
 import { surfaceVisitors } from "./surfacing";
 import { Resources } from "./resources";
 import {
@@ -27,7 +28,7 @@ import { spray, sprayGLSL } from "./spray";
 
 export function createStage(
   gl: WebGL2RenderingContext,
-  start: number,
+  { start, viewport, assets }: Setup,
   progress?: (value: number) => void,
 ) {
   const canvas = gl.canvas;
@@ -42,7 +43,13 @@ export function createStage(
   const camera = new PerspectiveCamera(55, 1, near, far);
   camera.layers.enable(1);
   camera.layers.enable(2);
-  const context = { env, renderer, camera, visitors: surfaceVisitors(env) };
+  const context = {
+    env,
+    renderer,
+    camera,
+    visitors: surfaceVisitors(env),
+    compact: viewport.width < 700,
+  };
   let land: Habitat | undefined;
   let marine: Habitat | undefined;
   const film = new Scene();
@@ -136,15 +143,16 @@ export function createStage(
   film.add(post);
   const quality = resolution();
   let scale = 1;
-  function resize(projectionOnly = false) {
-    const w = Math.max(1, innerWidth),
-      h = Math.max(1, innerHeight);
+  function resize(projectionOnly = false, size = viewport) {
+    viewport = size;
+    const w = Math.max(1, size.width),
+      h = Math.max(1, size.height);
     camera.aspect = w / h;
     if (projectionOnly) return;
     // Changing the canvas itself during a slow frame forces a synchronous
     // resize of the browser's presentation surface. Keep it at the display
     // resolution and adapt only the offscreen geometry and lighting passes.
-    const ratio = Math.min(2, devicePixelRatio, Math.sqrt(1810000 / (w * h)));
+    const ratio = Math.min(2, size.ratio, Math.sqrt(1810000 / (w * h)));
     const fullWidth = Math.round(w * ratio),
       fullHeight = Math.round(h * ratio);
     if (canvas.width !== fullWidth || canvas.height !== fullHeight)
@@ -221,14 +229,12 @@ export function createStage(
       project(marine!.update(f), below, null, 0, wetEnd);
     }
   }
-  // A chapter can render as soon as its own assets are ready. Download
-  // the other habitat afterwards, without delaying the introductory walk
-  // or an incoming deep link to the ocean.
-  function available(p: number) {
-    const { dryStart, wetEnd } = bands(p);
-    return (dryStart === 1 || !!land) && (wetEnd === 0 || !!marine);
+  const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
+  async function link(...args: Parameters<typeof renderer.compileAsync>) {
+    if (parallel) await renderer.compileAsync(...args);
+    else renderer.compile(...args);
   }
-  // Three links shaders asynchronously, then queries uniforms and
+  // Three submits shader links, then queries uniforms and
   // attributes synchronously on first use. Prime only the programs from
   // this batch, yielding between queries so the trail can keep moving.
   async function warm(compile: () => Promise<unknown>[]) {
@@ -252,17 +258,13 @@ export function createStage(
     const haze = new Mesh(post.geometry, wet ? submerged : lightHaze);
     const prepared = warm(() => {
       renderer.setRenderTarget(target);
-      const jobs = [
-        renderer.compileAsync(zone.scene, camera),
-        renderer.compileAsync(haze, lens, film),
-      ];
-      if (zone.caustics)
-        jobs.push(renderer.compileAsync(zone.caustics, camera));
+      const jobs = [link(zone.scene, camera), link(haze, lens, film)];
+      if (zone.caustics) jobs.push(link(zone.caustics, camera));
       // During a crossing the dry pass writes to a texture, using a distinct
       // output colour space from the final frame on the canvas.
-      if (!wet) jobs.push(renderer.compileAsync(color, lens, film));
+      if (!wet) jobs.push(link(color, lens, film));
       renderer.setRenderTarget(null);
-      jobs.push(renderer.compileAsync(color, lens, film));
+      jobs.push(link(color, lens, film));
       return jobs;
     });
     await Promise.all([prepared, zone.assets]);
@@ -271,8 +273,8 @@ export function createStage(
     // Include late GLBs, their instanced variants, both rigs and the shore.
     await warm(() => {
       renderer.setRenderTarget(target);
-      const jobs = [renderer.compileAsync(zone.scene, camera)];
-      if (zone.shore) jobs.push(renderer.compileAsync(zone.shore, camera));
+      const jobs = [link(zone.scene, camera)];
+      if (zone.shore) jobs.push(link(zone.shore, camera));
       renderer.setRenderTarget(null);
       return jobs;
     });
@@ -306,27 +308,31 @@ export function createStage(
   progress?.(0.154);
   const primary = first(
     context,
-    new Resources(
-      renderer,
-      undefined,
-      progress ? (amount) => progress(0.154 + amount * 0.65) : undefined,
-    ),
+    new Resources(renderer, {
+      ...assets,
+      progress: progress
+        ? (amount) => progress(0.154 + amount * 0.65)
+        : undefined,
+    }),
   );
   const ready = primary.then((zone) => compile(zone, underwater));
   async function complete() {
     // Wait for the first requests to finish even if an image was damaged.
     // The failed habitat will use stills while the other can stay interactive.
     const initial = await primary.catch(() => undefined);
+    // Without parallel linking, submitting the other habitat's shaders now
+    // can block the requested chapter's first frame behind the whole site.
+    if (!parallel) await ready.catch(() => undefined);
     await yieldThread();
     if (renderer.getContext().isContextLost()) return;
     const background = await second(
       context,
-      new Resources(
-        renderer,
-        initial?.assets.catch(() => undefined),
-      ),
+      new Resources(renderer, {
+        ...assets,
+        gate: initial?.assets.catch(() => undefined),
+      }),
     );
     await compile(background, !underwater);
   }
-  return { draw, resize, ready, available, complete };
+  return { draw, resize, ready, complete };
 }

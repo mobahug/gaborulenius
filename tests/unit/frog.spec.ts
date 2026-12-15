@@ -72,7 +72,11 @@ async function byBridge(aspect: number) {
   const move = frog(
     scene,
     env,
-    new Local({} as WebGLRenderer, new Promise<void>(() => {})),
+    new Local({} as WebGLRenderer, {
+      base: "",
+      compact: false,
+      gate: new Promise<void>(() => {}),
+    }),
     camera,
   );
   const calls: string[] = [];

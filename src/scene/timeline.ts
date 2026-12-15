@@ -1,7 +1,5 @@
 import { scenes } from "../content/chapters";
 import { clamp, smooth } from "../lib/math";
-// Footfalls and eye motion share the same stride even when travelling back.
-export const footfalls = (p: number) => 25.617 * p + 0.22;
 // The pulse train and the frog's throat share the same call envelope.
 export const frogCall = (seconds: number) =>
   smooth(0, 0.114, seconds) * (1 - smooth(0.583, 0.787, seconds));

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { preview } from "vite";
+import { identity } from "./brand.mjs";
 
 const afterPaint = (page) =>
   page.evaluate(
@@ -69,10 +70,11 @@ try {
     if (!suffix) {
       await page.setViewportSize({ width: 1200, height: 630 });
       await afterPaint(page);
-      frames.set(
-        "social-card.jpg",
-        await page.screenshot({ type: "jpeg", quality: 94 }),
-      );
+      await identity(page, frames);
+      if (process.argv.includes("--brand")) {
+        await page.close();
+        break;
+      }
       await page.setViewportSize(viewport);
     }
     await page.addStyleTag({

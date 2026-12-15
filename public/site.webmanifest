@@ -1,0 +1,22 @@
+{
+  "name": "Gábor Ulenius Portfolio",
+  "short_name": "Gábor Ulenius",
+  "start_url": "./",
+  "scope": "./",
+  "display": "browser",
+  "theme_color": "#071811",
+  "background_color": "#071811",
+  "icons": [
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./morpho-512.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any maskable"
+    }
+  ]
+}

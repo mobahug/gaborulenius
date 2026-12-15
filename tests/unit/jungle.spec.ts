@@ -41,7 +41,11 @@ function canopy() {
         });
     }
   }
-  const res = new Trees({} as WebGLRenderer, gate);
+  const res = new Trees({} as WebGLRenderer, {
+    base: "",
+    compact: false,
+    gate,
+  });
   const trees = forest(
     scene,
     env,

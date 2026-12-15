@@ -30,13 +30,13 @@
     left: -11vw;
     bottom: -12vh;
     transform: rotate(22deg);
-    mask: url(/scene/fern-near.webp) no-repeat center/contain;
+    mask: var(--fern) no-repeat center/contain;
   }
   .read:after {
     right: -8vw;
     bottom: 2vh;
     transform: rotate(-21deg) scaleX(-1);
-    mask: url(/scene/palm-high.webp) no-repeat center/contain;
+    mask: var(--palm) no-repeat center/contain;
   }
   .read .masthead {
     --gold: #ffd995;
@@ -83,7 +83,7 @@
         #483a1512 80%
       ),
       linear-gradient(0deg, #2414059e 1%, #3e2e0a07 60%, #ffb54633),
-      url(/scene/trail.webp) 50% 37% / cover no-repeat;
+      url(/compact/reader/trail-wide.webp) 50% 37% / cover no-repeat;
   }
   .reader-cover:after {
     content: "";
@@ -95,7 +95,8 @@
     width: clamp(180px, 20vw, 390px);
     height: 78%;
     filter: saturate(0.89) brightness(0.93);
-    background: url(/scene/macaw.webp) no-repeat right center/contain;
+    background: url(/compact/reader/macaw-wide.webp) no-repeat right
+      center/contain;
   }
   .reader-cover .portrait {
     border: 2px solid #f5d297c4;
@@ -286,9 +287,10 @@
         #101e11
       ),
       linear-gradient(90deg, #152615aa, transparent),
-      url(/scene/trail.webp) 54% top/cover no-repeat;
+      url(/compact/reader/trail.webp) 54% top/cover no-repeat;
   }
   .reader-cover:after {
+    background-image: url(/compact/reader/macaw.webp);
     width: 104px;
     top: 89px;
     bottom: auto;

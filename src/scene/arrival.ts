@@ -2,7 +2,7 @@ import type { Messages } from "../content/messages";
 import type { Frame, Guide } from "./timeline";
 import { landOnName } from "./letter";
 
-export function arrival(t: Messages) {
+export function arrival(t: Messages, compact: boolean) {
   const root = document.documentElement;
   const layer = document.querySelector<HTMLElement>("#arrival")!;
   if (!root.classList.contains("arriving")) {
@@ -33,7 +33,9 @@ export function arrival(t: Messages) {
   let entered = false,
     requested = false;
   let readyAt = Infinity;
-  const limit = window.setTimeout(dismiss, 11000);
+  // A slow transfer must not lock away the portfolio. Let the butterfly
+  // wait on the title while the first live frame finishes in the background.
+  const limit = window.setTimeout(enter, compact ? 2400 : 6800);
 
   function dismiss() {
     events.abort();
@@ -57,7 +59,7 @@ export function arrival(t: Messages) {
 
   function enter() {
     if (!layer.isConnected || entered) return;
-    progress(1);
+    clearTimeout(limit);
     entered = true;
     layer.classList.add("landing");
     root.classList.remove("arriving");
@@ -78,7 +80,7 @@ export function arrival(t: Messages) {
   }
   function reveal(time: number) {
     if (!layer.isConnected) return;
-    clearTimeout(limit);
+    progress(1);
     readyAt = time;
     enter();
   }

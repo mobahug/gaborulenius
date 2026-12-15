@@ -1,62 +1,46 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
-import { defineConfig, type HtmlTagDescriptor } from "vite";
+import { defineConfig } from "vite";
 import { quickRead } from "./src/ui/reader";
 import { journey } from "./src/ui/journey";
-import { languages } from "./src/content/messages";
-import {
-  canonicalUrl,
-  getStructuredData,
-  RECRUITER_KEYWORDS,
-  SEO_BY_LOCALE,
-  SITE_NAME,
-  SITE_URL,
-  SOCIAL_IMAGE_URL,
-  SOCIAL_IMAGE_HEIGHT,
-  SOCIAL_IMAGE_WIDTH,
-} from "./src/content/seo";
+import { languages, type AppLocale } from "./src/content/messages";
+import { alternates, localeFile, metadata, SITE_URL } from "./src/content/seo";
 
-const alternates = {
-  en: canonicalUrl("en"),
-  fi: canonicalUrl("fi"),
-  "x-default": SITE_URL,
-};
-const seo = SEO_BY_LOCALE.en;
-const metadata: HtmlTagDescriptor[] = [
-  { tag: "title", children: seo.title.replaceAll("&", "&amp;") },
-  { tag: "meta", attrs: { name: "description", content: seo.description } },
-  { tag: "meta", attrs: { name: "keywords", content: RECRUITER_KEYWORDS } },
-  {
-    tag: "meta",
-    attrs: { name: "twitter:card", content: "summary_large_image" },
-  },
-  ...Object.entries({
-    "og:type": "website",
-    "og:title": seo.title,
-    "og:description": seo.description,
-    "og:site_name": SITE_NAME,
-    "og:locale": seo.ogLocale,
-    "og:locale:alternate": seo.ogLocaleAlternate,
-    "og:url": SITE_URL,
-    "og:image": SOCIAL_IMAGE_URL,
-    "og:image:width": String(SOCIAL_IMAGE_WIDTH),
-    "og:image:height": String(SOCIAL_IMAGE_HEIGHT),
-    "og:image:alt": seo.imageAlt,
-  }).map(([property, content]) => ({
-    tag: "meta",
-    attrs: { property, content },
-  })),
-  { tag: "link", attrs: { rel: "canonical", href: SITE_URL } },
-  ...Object.entries(alternates).map(([hreflang, href]) => ({
-    tag: "link",
-    attrs: { rel: "alternate", hreflang, href },
-  })),
-  {
-    tag: "script",
-    attrs: { type: "application/ld+json" },
-    children: JSON.stringify(getStructuredData("en")),
-  },
-];
+function escapeHTML(text: string) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function portfolio(html: string, lang: AppLocale) {
+  const t = languages[lang];
+  const { title, url, graph, names, properties } = metadata(lang);
+  const tags = [
+    `<title>${escapeHTML(title)}</title>`,
+    ...Object.entries(names).map(
+      ([name, value]) => `<meta name="${name}" content="${escapeHTML(value)}">`,
+    ),
+    ...Object.entries(properties).map(
+      ([name, value]) =>
+        `<meta property="${name}" content="${escapeHTML(value)}">`,
+    ),
+    `<link rel="canonical" href="${url}">`,
+    ...Object.entries(alternates).map(
+      ([code, href]) =>
+        `<link rel="alternate" hreflang="${code}" href="${href}">`,
+    ),
+    `<script type="application/ld+json">${JSON.stringify(graph).replaceAll("<", "\\u003c")}</script>`,
+  ];
+  return html
+    .replace('<html lang="en">', `<html lang="${lang}">`)
+    .replace("<!--metadata-->", () => tags.join("\n    "))
+    .replace("Loading the journey", () => escapeHTML(t.loadingJourney))
+    .replace("Skip intro", () => escapeHTML(t.skipIntro))
+    .replace("<!--cover-->", () => journey(t, lang))
+    .replace("<!--fallback-->", () => quickRead(t, lang, true));
+}
 
 function sitemap() {
   const links = Object.entries(alternates)
@@ -74,25 +58,32 @@ ${entries}
 </urlset>\n`;
 }
 
-// Public GLBs retain their authoring filenames. Change the browser cache
-// key when a model changes, even when its skeleton is replaced in place.
-function modelUrls() {
-  const folder = new URL("./public/models/", import.meta.url);
-  const urls: Record<string, string> = {};
-  for (const file of readdirSync(folder)) {
-    if (!file.endsWith(".glb")) continue;
-    const version = createHash("sha256")
-      .update(readFileSync(new URL(file, folder)))
-      .digest("hex")
-      .slice(0, 12);
-    urls[file.slice(0, -4)] = "./models/" + file + "?v=" + version;
+// Keep model and texture URLs fresh when the artist replaces a file.
+// Only paths with a real, pre-generated alternative can switch quality.
+function versions() {
+  const result: Record<string, string> = {};
+  for (const dir of [
+    "models",
+    "compact/models",
+    "compact/materials",
+    "compact/scene",
+  ]) {
+    const folder = new URL("./public/" + dir + "/", import.meta.url);
+    for (const file of readdirSync(folder)) {
+      if (!/\.(glb|webp)$/.test(file)) continue;
+      const hash = createHash("sha256")
+        .update(readFileSync(new URL(file, folder)))
+        .digest("hex")
+        .slice(0, 12);
+      result["./" + dir + "/" + file] = "?v=" + hash;
+    }
   }
-  return urls;
+  return result;
 }
 
 export default defineConfig({
   base: "./",
-  define: { __MODEL_URLS__: JSON.stringify(modelUrls()) },
+  define: { __ASSET_VERSIONS__: JSON.stringify(versions()) },
   server: {
     fs: {
       deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.work/**"],
@@ -113,27 +104,55 @@ export default defineConfig({
   plugins: [
     {
       name: "static-portfolio",
-      transformIndexHtml(html) {
-        // Provide an immediately paintable cover plus an HTML-only reading path.
-        return {
-          html: html
-            .replace("<!--cover-->", journey(languages.en, "en"))
-            .replace("<!--fallback-->", quickRead(languages.en, "en", true)),
-          // Keep the charset and viewport declarations at the start of the file.
-          tags: metadata.map((tag) => ({ ...tag, injectTo: "head" as const })),
-        };
+      transformIndexHtml(html, context) {
+        if (!context.server) return;
+        const path = (context.originalUrl ?? context.path).split("?")[0];
+        return portfolio(
+          html,
+          path.endsWith("/" + localeFile("fi")) ? "fi" : "en",
+        );
       },
-      generateBundle() {
-        this.emitFile({
-          type: "asset",
-          fileName: "sitemap.xml",
-          source: sitemap(),
-        });
-        this.emitFile({
-          type: "asset",
-          fileName: "robots.txt",
-          source: `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}sitemap.xml\n`,
-        });
+      generateBundle: {
+        order: "post",
+        handler(_, bundle) {
+          // Localise the built shell after Vite has resolved and hashed its
+          // entrypoints. Both pages use exactly the same CSS and JS chunks.
+          const page = bundle["index.html"];
+          if (!page || page.type !== "asset" || typeof page.source !== "string")
+            throw new Error("Missing portfolio shell");
+          // Both languages and the short reader use the two Latin faces.
+          // Start them with the stylesheet instead of waiting for layout.
+          const fonts = Object.keys(bundle)
+            .filter(
+              (name) =>
+                name.includes("-latin-wght-normal-") && name.endsWith(".woff2"),
+            )
+            .map(
+              (file) =>
+                `<link rel="preload" as="font" type="font/woff2" crossorigin href="./${file}">`,
+            )
+            .join("\n    ");
+          const html = page.source.replace(
+            "<!--metadata-->",
+            `<!--metadata-->\n    ${fonts}`,
+          );
+          page.source = portfolio(html, "en");
+          this.emitFile({
+            type: "asset",
+            fileName: localeFile("fi"),
+            source: portfolio(html, "fi"),
+          });
+          this.emitFile({
+            type: "asset",
+            fileName: "sitemap.xml",
+            source: sitemap(),
+          });
+          this.emitFile({
+            type: "asset",
+            fileName: "robots.txt",
+            source: `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}sitemap.xml\n`,
+          });
+        },
       },
     },
   ],

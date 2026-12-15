@@ -10,6 +10,7 @@ import {
   type WebGLRenderer,
   Vector3,
 } from "three";
+import type { Setup } from "../scene/renderer";
 import { textureUploads } from "./loading";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -33,8 +34,8 @@ export type Specimen = Shape & {
 };
 type Scan = "outcrop" | "roots" | "bracken" | "ledge" | "cliffs" | "moss";
 type Reef = "boulder" | "colonies";
-// Vite supplies a content-specific URL for each GLB in public/models.
-declare const __MODEL_URLS__: Record<Wildlife | Scan | Reef, string>;
+// Vite fingerprints the original models and every compact alternative.
+declare const __ASSET_VERSIONS__: Record<string, string>;
 export type Shape = { geometry: BufferGeometry; distant?: BufferGeometry };
 type Model = Mesh<BufferGeometry, MeshStandardMaterial>;
 type Formation = Specimen;
@@ -71,10 +72,19 @@ export class Resources {
   private upload: ReturnType<typeof textureUploads>;
   constructor(
     renderer: WebGLRenderer,
-    private gate?: Promise<unknown>,
-    private progress?: (fraction: number) => void,
+    private assets: Setup["assets"] & {
+      gate?: Promise<unknown>;
+      progress?: (fraction: number) => void;
+    },
   ) {
-    this.upload = textureUploads(renderer, !!gate);
+    this.upload = textureUploads(renderer, !!assets.gate);
+  }
+  private url(path: string) {
+    // Resolve from the document directory, including in the worker.
+    const compact = "./compact/" + path.slice(2);
+    const file =
+      this.assets.compact && __ASSET_VERSIONS__[compact] ? compact : path;
+    return this.assets.base + file + (__ASSET_VERSIONS__[file] ?? "");
   }
   // Builders yield between batches. Observe failures immediately even if
   // the failed texture belongs to a batch that has not finished yet.
@@ -89,7 +99,8 @@ export class Resources {
   get ready() {
     // All builders have registered their work, including the GLB decoders.
     // Count completed jobs, never elapsed time or speculative network bytes.
-    const { pending, progress } = this;
+    const { pending } = this;
+    const { progress } = this.assets;
     let done = 0;
     const jobs = progress
       ? pending.map((job) => job.then(() => progress(++done / pending.length)))
@@ -112,20 +123,28 @@ export class Resources {
     return this.materials.get(name)!;
   }
   private async fill(texture: Texture, path: string) {
-    if (this.gate) await this.gate;
-    const image = await sampler.loadAsync(path);
-    // An ImageBitmap can be decoded, flipped and transferred before the
-    // drawing thread needs it. WebGL ignores UNPACK_FLIP_Y for bitmaps.
-    // Keep an HTML image fallback for browsers without the orientation API.
-    try {
-      texture.image = await createImageBitmap(image, {
-        imageOrientation: "flipY",
-        premultiplyAlpha: "none",
-        colorSpaceConversion: "none",
-      });
-    } catch {
-      await image.decode();
-      texture.image = image;
+    if (this.assets.gate) await this.assets.gate;
+    const url = this.url(path);
+    const options: ImageBitmapOptions = {
+      imageOrientation: "flipY",
+      premultiplyAlpha: "none",
+      colorSpaceConversion: "none",
+    };
+    if (typeof document === "undefined") {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Missing texture " + path);
+      texture.image = await createImageBitmap(await response.blob(), options);
+    } else {
+      const image = await sampler.loadAsync(url);
+      // An ImageBitmap can be decoded, flipped and transferred before the
+      // drawing thread needs it. WebGL ignores UNPACK_FLIP_Y for bitmaps.
+      // Keep an HTML image fallback for browsers without the orientation API.
+      try {
+        texture.image = await createImageBitmap(image, options);
+      } catch {
+        await image.decode();
+        texture.image = image;
+      }
     }
     texture.needsUpdate = true;
     await this.upload(texture);
@@ -145,7 +164,7 @@ export class Resources {
     name: Wildlife | Scan | Reef,
     load: () => Promise<T>,
   ) {
-    if (this.gate) await this.gate;
+    if (this.assets.gate) await this.assets.gate;
     try {
       return await load();
     } catch {
@@ -175,7 +194,7 @@ export class Resources {
   }
   private async readRig(name: Rigged) {
     // Preserve the authoring scale and inverse bind matrices of this GLB.
-    const file = await loader.loadAsync(__MODEL_URLS__[name]);
+    const file = await loader.loadAsync(this.url("./models/" + name + ".glb"));
     const mesh = file.scene.getObjectByProperty("isSkinnedMesh", true) as Mesh<
       BufferGeometry,
       MeshStandardMaterial
@@ -223,7 +242,9 @@ export class Resources {
     return (await Promise.all(assets)).map((result) => result?.shapes ?? []);
   }
   private async readScan(name: Scan | Reef) {
-    const { scene } = await loader.loadAsync(__MODEL_URLS__[name]);
+    const { scene } = await loader.loadAsync(
+      this.url("./models/" + name + ".glb"),
+    );
     scene.updateMatrixWorld(true);
     const meshes = scene.children.filter((m) =>
       m.name.startsWith("mesh"),
@@ -246,7 +267,7 @@ export class Resources {
     return { shapes, material: meshes[0].material };
   }
   private async read(name: Wildlife): Promise<Specimen> {
-    const glb = await loader.loadAsync(__MODEL_URLS__[name]);
+    const glb = await loader.loadAsync(this.url("./models/" + name + ".glb"));
     glb.scene.updateMatrixWorld(true);
     const mesh = (glb.scene.getObjectByName("near") ??
       glb.scene.getObjectByProperty("isMesh", true)) as Model;

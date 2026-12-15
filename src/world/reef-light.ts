@@ -15,8 +15,9 @@ export function bakeReefLight(
   renderer: ShadowRenderer,
   env: Environment,
   reefs: Instances[],
+  compact: boolean,
 ) {
-  const size = innerWidth < 700 ? 640 : 960;
+  const size = compact ? 640 : 960;
   const target = shadowTarget(size);
   const light = new OrthographicCamera(-8, 8, 11, -11, 0.1, 65);
   const pivot = new Vector3(0, -5, -11);
@@ -46,7 +47,7 @@ export function swimmerShadows(
   renderer: ShadowRenderer,
   env: Environment,
   scene: Scene,
-  compact = innerWidth < 700,
+  compact: boolean,
 ) {
   const size = compact ? 512 : 704;
   const target = shadowTarget(size);

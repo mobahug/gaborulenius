@@ -1,4 +1,90 @@
-import { test, expect, at, position } from "./fixtures";
+import { test, expect, inPageRenderer, at, position } from "./fixtures";
+
+test("the bridge sounds a plank first, then its lashings, and rests between steps", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const Context = window.AudioContext;
+    window.AudioContext = class extends Context {
+      constructor() {
+        super({ sinkId: { type: "none" } } as AudioContextOptions);
+      }
+    };
+    const contacts: number[] = [];
+    Reflect.set(window, "contacts", contacts);
+    const play = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      // Ignore the looping wind and water, and the longer animal calls.
+      if (!this.loop && this.buffer && this.buffer.duration < 0.7)
+        contacts.push(args[0] ?? 0);
+      play.apply(this, args);
+    };
+  });
+  const contacts = () =>
+    page.evaluate(() => Reflect.get(window, "contacts") as number[]);
+  await page.goto("/#about");
+  await at(page, "about");
+  await page.waitForSelector("canvas.stage:visible");
+  const audio = page.locator(".audio-toggle");
+  await audio.click();
+  await expect(audio).toHaveAttribute("aria-pressed", "true");
+  expect(await contacts()).toEqual([]);
+  await position(page, 1.018);
+  await expect.poll(contacts).toHaveLength(2);
+  const [board, rope] = await contacts();
+  expect(rope - board).toBeGreaterThan(0.048);
+  expect(rope - board).toBeLessThan(0.17);
+  await page.waitForTimeout(740);
+  expect(await contacts()).toHaveLength(2);
+  await audio.click();
+  await position(page, 1.092);
+  await page.waitForTimeout(500);
+  expect(await contacts()).toHaveLength(2);
+});
+
+test("shore splashes carry the different weights of the jumping adult and calf into the mix", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const Context = window.AudioContext;
+    window.AudioContext = class extends Context {
+      constructor() {
+        super({ sinkId: { type: "none" } } as AudioContextOptions);
+      }
+    };
+    const peaks: number[] = [];
+    Reflect.set(window, "splashPeaks", peaks);
+    const ramp = AudioParam.prototype.linearRampToValueAtTime;
+    AudioParam.prototype.linearRampToValueAtTime = function (value, when) {
+      peaks.push(value);
+      return ramp.call(this, value, when);
+    };
+  });
+  await page.goto("/#contact", { waitUntil: "domcontentloaded" });
+  await page.locator(".audio-toggle").click();
+  await expect(page.locator(".audio-toggle")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator("canvas.stage")).toBeVisible({ timeout: 15000 });
+  // Each jump has a lighter exit and a stronger re-entry. Compare the
+  // attack of the same low body of water on all four contacts.
+  const factors = [0.719, 1, 0.719 * 0.764, 0.764];
+  await expect
+    .poll(
+      async () => {
+        const peaks = await page.evaluate(
+          () => Reflect.get(window, "splashPeaks") as number[],
+        );
+        return peaks.filter((v) =>
+          factors.some((f) => Math.abs(0.532 * f - v) < 0.000001),
+        );
+      },
+      { timeout: 10000 },
+    )
+    .toEqual(factors.map((f) => expect.closeTo(0.532 * f, 5)));
+});
+
 test("audio starts only on request, reaches the ocean and suspends on mute", async ({
   page,
 }) => {
@@ -141,6 +227,7 @@ test.describe("touchscreen wildlife and water", () => {
   test("taps reach the macaw, pool and bubbles without capturing vertical scroll", async ({
     page,
   }) => {
+    await inPageRenderer(page);
     // Observe the uniforms that actually reach WebGL, without exposing
     // renderer internals or shipping a separate mode for the test runner.
     await page.addInitScript(() => {

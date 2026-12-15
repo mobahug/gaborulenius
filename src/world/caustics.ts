@@ -16,8 +16,12 @@ import { type Environment } from "./core";
 // Refract a regular sheet of sunlight onto a plane in the water. As the
 // surface tilts, neighbouring triangles can spread out, compress or fold
 // over one another. Each carries the same energy as before refraction.
-export function caustics(renderer: WebGLRenderer, env: Environment) {
-  const size = innerWidth < 700 ? 384 : 512;
+export function caustics(
+  renderer: WebGLRenderer,
+  env: Environment,
+  compact: boolean,
+) {
+  const size = compact ? 384 : 512;
   const target = new WebGLRenderTarget(size, size, { depthBuffer: false });
   const map = target.texture;
   map.wrapS = map.wrapT = RepeatWrapping;
@@ -26,7 +30,7 @@ export function caustics(renderer: WebGLRenderer, env: Environment) {
   env.focused.value = map;
   const area = new Scene();
   const view = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const divisions = innerWidth < 700 ? 131 : 165;
+  const divisions = compact ? 131 : 165;
   // Extend past the tile edges so waves wrap with no missing light.
   const sheet = new Mesh(
     new PlaneGeometry(2.286, 2.286, divisions, divisions),
