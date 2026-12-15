@@ -29,6 +29,23 @@ updateMetadata(lang);
 if (import.meta.env.DEV || read || lang === "fi")
   app.innerHTML = read ? quickRead(t, lang) : journey(t, lang);
 document.body.classList.toggle("read", read);
+// WebKit can run this module before the stylesheet arrives. Measuring
+// the unstyled chapters would leave every scroll target out of date.
+const style = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]');
+if (style && !style.sheet && document.readyState !== "complete") {
+  await new Promise<void>((resolve) => {
+    const listeners = new AbortController();
+    const ready = () => {
+      listeners.abort();
+      resolve();
+    };
+    const options = { signal: listeners.signal };
+    style.addEventListener("load", ready, options);
+    style.addEventListener("error", ready, options);
+    // The link may already have failed before this module ran.
+    window.addEventListener("load", ready, options);
+  });
+}
 root.classList.remove("starting");
 
 const sound = read ? null : soundscape(t);

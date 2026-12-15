@@ -1,5 +1,35 @@
 import { test, expect, at, position } from "./fixtures";
 import { EMAIL } from "../../src/content/seo";
+
+test("chapter links work when styles arrive after the entry script", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // WebKit can execute the module before the stylesheet is ready. Make
+  // the stylesheet non-blocking in Chromium to reproduce this ordering.
+  await page.route("/?lang=fi", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      'rel="stylesheet"',
+      `rel="stylesheet" media="print" onload="this.media='all'"`,
+    );
+    await route.fulfill({ response, body });
+  });
+  const parsed = page.waitForEvent("domcontentloaded");
+  await page.route("**/*.css", async (route) => {
+    await parsed;
+    await route.continue();
+  });
+  await page.goto("/?lang=fi#experience");
+  await at(page, "experience");
+  await page.locator(".position").click();
+  await page.locator('dialog a[href="#home"]').click();
+  await at(page, "home");
+  await page.locator(".position").click();
+  await page.locator('dialog a[href="#experience"]').click();
+  await at(page, "experience");
+});
+
 test("no WebGL still has working scenery, navigation and portfolio content", async ({
   page,
 }) => {
