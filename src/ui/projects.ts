@@ -8,6 +8,8 @@ import {
 } from "../content/data";
 import { EXPLORER_PLAY_URL, NEURAL_REPOSITORY_URL } from "../content/seo";
 import { open, out, list, pad, bullet } from "./components";
+import { trailMap } from "./trail-map";
+import { replay } from "./replay";
 import { icon } from "./icons";
 
 function personalProjects(t: Messages) {
@@ -48,6 +50,7 @@ export function projectChapter(t: Messages, project: "explorer" | "neural") {
       ? `<button class="phones" data-open="${item.detail}" aria-haspopup="dialog" aria-label="${t.gallery}">
     <img class="screen-back" decoding="async" loading="lazy" fetchpriority="low" src="./images/explorer/log-type-picker.webp" alt="">
     <img class="screen-front" decoding="async" loading="lazy" fetchpriority="low" src="./images/explorer/map-tracking.webp" alt="${t.projectExplorerScreenshotMapTracking}">
+    ${trailMap(t)}
   </button>`
       : "";
   return `<div class="copy-block">
@@ -64,7 +67,7 @@ export function projectSummaries(t: Messages, plain: boolean) {
  <h3>${item.name}</h3>
  <p>${item.summary}</p>${list(item.stack)}
  <div class="actions">${out(item.href, item.label)}
- ${plain ? "" : open(item.detail, t.more, "text-link")}</div>
+ ${plain ? "" : open(item.detail, item.id === "neural" ? item.action : t.more, "text-link")}</div>
  </div>`,
     )
     .join("");
@@ -72,8 +75,9 @@ export function projectSummaries(t: Messages, plain: boolean) {
 
 export function neural(t: Messages) {
   return `<p class="eyebrow">${t.neuralTag}</p><h2>${t.neuralTitle}</h2>
-    <p>${t.neuralSummary}</p>
-    <h3>${t.neuralQuestion}</h3><p>${t.neuralCaseStudy}</p>
+    ${replay(t)}
+    <h3>${t.neuralQuestion}</h3>
+    <p>${t.neuralSummary}</p><p>${t.neuralCaseStudy}</p>
     <h3 id="neural-method">${t.neuralMethodHeading}</h3>
     <ol class="steps">${[t.neuralMethod1, t.neuralMethod2, t.neuralMethod3].map((step) => `<li>${step}</li>`).join("")}</ol>
     ${list(neuralStack)}${out(NEURAL_REPOSITORY_URL, t.neuralRepoLink, "primary")}`;

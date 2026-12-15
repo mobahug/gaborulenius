@@ -147,7 +147,21 @@ export function earth(
       float reflected=cliff*(1.-smoothstep(-5.3,-1.62,p.y))*max(0.,.634-n.y);
       c+=vec3(.016,.117,.102)*reflected;
       cavity=min(1.,cavity+.152*cliff);
-      gl_FragColor=vec4(directDay(c,normal,p,polish,cavity,.027),1.);
+      vec3 lit=directDay(c,normal,p,polish,cavity,.027);
+      if(dark>.5){
+        // The wet tide mark picks up the sky overhead and the flicker
+        // of warm reflected light on facets facing the channel.
+        vec3 view=normalize(p-cameraPosition);
+        float grazing=pow(1.-sat(dot(-view,normal)),3.);
+        float rim=sat(dot(normal,normalize(sun-view)));
+        float open=sat(normal.y*.78+.31);
+        float glint=pow(rim,24.)*(.25+.75*wet);
+        float glimmer=texture2D(swell,p.xz*.19+.041*seconds).r;
+        vec3 bounce=vec3(.113,.064,.043)*wet*glimmer*(1.-open);
+        lit+=cavity*(bounce+vec3(.141,.133,.188)*open*(.25+wet*grazing));
+        lit+=vec3(.739,.339,.128)*(.47*glint+.17*grazing*open)*cavity;
+      }
+      gl_FragColor=vec4(lit,1.);
     }`,
   });
 }

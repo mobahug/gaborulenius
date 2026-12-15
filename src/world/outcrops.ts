@@ -34,7 +34,7 @@ export function outcrops(
       show.push(
         b.passage(scene, cam, {
           distant: types[i].distant,
-          changeAt: 4.67,
+          changeAt: dusk ? 10.83 : 4.67,
           maxDistance: 42,
         }),
       ),

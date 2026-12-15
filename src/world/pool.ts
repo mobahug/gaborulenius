@@ -1,5 +1,7 @@
 import {
   DoubleSide,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   Matrix4,
   Mesh,
   PerspectiveCamera,
@@ -104,22 +106,33 @@ export function pool(
     if (water.parent !== scene) scene.add(water);
     if (!water.visible) return;
     const crossing = f.p < 1.713;
-    water.material.uniforms.bottomMap.value = beds[f.p > 4 ? 1 : 0];
+    const dusk = f.p > 4;
+    water.material.uniforms.bottomMap.value = beds[dusk ? 1 : 0];
     const ratio = 0.374;
     const age = Math.abs(env.seconds.value - last);
     // Reproject the last reflection each frame. Rendering a new reflection
     // less often is imperceptible for rippled water several metres below.
     const mw = Math.ceil(env.screen.value.x * ratio),
       mh = Math.ceil(env.screen.value.y * ratio);
+    const resized = mirror.width !== mw || mirror.height !== mh;
+    const switched = mirror.texture.generateMipmaps !== dusk;
     if (
-      mirror.width === mw &&
-      mirror.height === mh &&
+      !resized &&
+      !switched &&
       age < (crossing ? 0.115 : 0.042) &&
       previous.distanceToSquared(cam.position) < (crossing ? 0.395 : 0.068)
     )
       return;
     last = env.seconds.value;
     previous.copy(cam.position);
+    // Only the open ocean needs softer reflections in the distance.
+    // Change the GPU allocation once on surfacing and keep a single
+    // target. A resize already releases the old allocation.
+    if (switched) {
+      if (!resized) mirror.dispose();
+      mirror.texture.generateMipmaps = dusk;
+      mirror.texture.minFilter = dusk ? LinearMipmapLinearFilter : LinearFilter;
+    }
     mirror.setSize(mw, mh);
     // Project rays from the eye mirrored across the horizontal water plane.
     // The projected UV automatically compensates the flipped view basis.

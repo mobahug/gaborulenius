@@ -14,6 +14,7 @@ import { stepLitter } from "./litter";
 import { outcrops } from "./outcrops";
 import { spillway } from "./cascade-rocks";
 import { earth } from "./earth";
+import { headland, tidalArch } from "./headland";
 
 // s increases towards the falls, so map coordinates are (x, height, -s).
 export function bank(x: number, s: number) {
@@ -321,7 +322,7 @@ export async function landscape(
         [6.24, 14.18, 1.446],
         [9.51, 18.86, 2.99],
       ]) {
-        const offset = side > 0 ? 0.43 : 0;
+        const offset = side > 0 ? 0.43 : 0.323;
         boulders[1].put(
           (x + offset) * side,
           waterY - 0.421,
@@ -334,20 +335,25 @@ export async function landscape(
           -0.131,
         );
         for (let i = 0; i < 16; i++) {
-          const a = i * 2.39,
-            r = 0.23 + 0.697 * rand();
+          const a = i * 2.39;
+          const lateral = x + offset + Math.cos(a) * w;
+          // Break up the seaward end into partly submerged fragments.
+          // The channel between the banks stays open for the sun path.
+          const exposed = smooth(4.4, 6.12, lateral);
+          const r = (0.23 + 0.697 * rand()) * (0.56 + 0.44 * exposed);
           close(
-            (x + offset + Math.cos(a) * w) * side,
-            waterY - 0.159,
+            lateral * side,
+            waterY - 0.146,
             s + Math.sin(a) * w,
             r,
-            r * 0.936,
+            r * (0.462 + exposed * 0.461),
             r * 1.13,
           );
         }
       }
     }
   await yieldThread();
+  const landmark = headland(boulders, garden, dusk);
   const visible = boulders.map((b, i) =>
     b.passage(scene, cam, {
       distant: stone(variations[i].seed, i === 0 ? 2 : 1, variations[i].round),
@@ -355,8 +361,11 @@ export async function landscape(
       maxDistance: 72,
     }),
   );
-  if (!dusk)
+  visible.push(landmark.passage(scene, cam));
+  if (!dusk) {
+    visible.push(tidalArch(rock, false).passage(scene, cam));
     visible.push(stepLitter(scene, env, res, cam, boulders.slice(0, 2)));
+  }
   visible.push(outcrops(scene, env, res, cam, dusk, rock, rocks, garden));
   const draw = passages(visible);
   return (visible = true, top = 1, bottom = 0) => {

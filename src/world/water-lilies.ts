@@ -8,13 +8,13 @@ import {
   type Scene,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { random, smooth } from "../lib/math";
+import { random } from "../lib/math";
 import { commonGLSL, heightGLSL, type Environment } from "./core";
 import { placeGLSL } from "./instances";
 import { surface } from "./mesh";
 import { waterY } from "./route";
 import { canopyLayer, lightingGLSL } from "./sun";
-import { surfaceHeight } from "./water-contact";
+import { poolBuoyancy } from "./water-contact";
 
 // Dotleaf water lily. Each blade has a split back to the petiole, a
 // toothed rim and a slight curl where the two lobes meet the water.
@@ -223,32 +223,18 @@ export function waterLilies(
   flowers.layers.enable(canopyLayer);
   scene.add(leaves, flowers);
   const place = new Object3D(),
-    wave = surfaceHeight(env);
+    float = poolBuoyancy(env, ripple);
   const perches = pads.slice(0, 2).map(([x, s]) => ({
     at: new Vector3(x, waterY, -s),
     up: new Vector3(0, 1, 0),
   }));
-  let time = 0,
-    lift = 1;
-  function height(x: number, z: number) {
-    return waterY + wave(x, z, time, false) * lift + 0.68 * ripple(x, z);
-  }
-  function move(mesh: InstancedMesh, sites: number[][]) {
+  function move(mesh: InstancedMesh, sites: number[][], time: number) {
     const stem = mesh === flowers;
     for (let i = 0; i < sites.length; i++) {
       const [cx, s, size, a] = sites[i];
       const x = cx + 0.009 * Math.sin(time * 1.6 + s),
         z = -s + 0.013 * Math.cos(time * 1.82 + cx);
-      const roll = (height(x + 0.118, z) - height(x - 0.118, z)) / 0.236;
-      const pitch = (height(x, z - 0.118) - height(x, z + 0.118)) / 0.236;
-      // The stems are rooted, while the leaves lie flat on the wave.
-      place.position.set(x, height(x, z) + 0.005, z);
-      place.rotation.set(
-        stem ? 0.29 * pitch + 0.284 + 0.183 * Math.cos(a) : pitch,
-        a + 0.056 * Math.sin(s + time),
-        stem ? 0.29 * roll + 0.18 * Math.sin(a * 2) : roll,
-        "ZXY",
-      );
+      float.place(place, x, z, a + 0.056 * Math.sin(s + time), stem);
       place.scale.setScalar(size);
       place.updateMatrix();
       mesh.setMatrixAt(i, place.matrix);
@@ -263,10 +249,9 @@ export function waterLilies(
     // The high landing hides the lagoon until we cross the bridge.
     flowers.visible = leaves.visible = cam.position.z < -24;
     if (!leaves.visible) return;
-    time = t;
-    lift = 0.42 + 0.58 * smooth(0.058, 0.367, cam.position.y - waterY);
-    move(leaves, pads);
-    move(flowers, blooms);
+    float.update(t, cam);
+    move(leaves, pads, t);
+    move(flowers, blooms, t);
   }
   return { update, perches };
 }

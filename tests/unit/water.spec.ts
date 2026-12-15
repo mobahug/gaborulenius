@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { dragonflies } from "../../src/world/fliers";
 import {
   InstancedMesh,
+  MeshBasicMaterial,
   Matrix4,
   Scene,
   PerspectiveCamera,
@@ -10,10 +11,84 @@ import {
 import type { Frame } from "../../src/scene/timeline";
 import { environment } from "../../src/world/core";
 import { WavePatch } from "../../src/world/wave-patch";
-import { walk } from "../../src/world/route";
-import { disturbances } from "../../src/world/water-contact";
+import { fallingLeaves } from "../../src/world/leaf-fall";
+import { blade } from "../../src/world/leaves";
+import { Instances } from "../../src/world/instances";
+import { walk, waterY } from "../../src/world/route";
+import { disturbances, surfaceHeight } from "../../src/world/water-contact";
 
 const env = environment();
+
+test("leaves touch down once and ride the same crests as the lily pads", () => {
+  const view = new PerspectiveCamera(65, 1.6);
+  const scene = new Scene();
+  const leaf = new Instances(blade("heliconia"), new MeshBasicMaterial());
+  const impacts: number[][] = [];
+  const draw = fallingLeaves(scene, leaf, env, view, {
+    ripple: (...hit) => impacts.push(hit),
+    rippleHeight: () => 0,
+  });
+  const drift = scene.children[0] as InstancedMesh;
+  const location = new Vector3(),
+    pose = new Matrix4();
+  const wave = surfaceHeight(env);
+  const f: Frame = {
+    time: 0,
+    p: 2.19,
+    pointerX: 0,
+    pointerY: 0,
+    activity: 0,
+    still: false,
+  };
+  walk(view, f, env);
+  // A falling leaf is briefly close to the wave before it touches down.
+  // Compare sustained contact, including the subsequent drift.
+  const wetFrames = new Uint16Array(drift.count);
+  let onPool = 0,
+    gap = 0,
+    nearest = Infinity;
+  for (let i = 0; i < 60 * 30; i++) {
+    f.time = i / 30;
+    draw(f);
+    for (let n = 0; n < drift.count; n++) {
+      drift.getMatrixAt(n, pose);
+      location.setFromMatrixPosition(pose);
+      if (location.z > -45 || Math.abs(location.y - waterY) > 0.06) {
+        wetFrames[n] = 0;
+        continue;
+      }
+      if (++wetFrames[n] < 5) continue;
+      onPool++;
+      nearest = Math.min(nearest, Math.abs(location.x));
+      gap = Math.max(
+        gap,
+        Math.abs(
+          location.y - waterY - wave(location.x, location.z, f.time, false),
+        ),
+      );
+    }
+  }
+  expect(onPool).toBeGreaterThan(1800);
+  expect(gap).toBeLessThan(0.027);
+  expect(nearest).toBeGreaterThan(0.31);
+  expect(impacts.length).toBeGreaterThan(2);
+  expect(impacts.length).toBeLessThan(9);
+  // Crossing the lip of the gorge adds floating leaves to the same
+  // draw call. It must not reassign the colours of falling leaves.
+  draw({ ...f, p: 1.389 });
+  const canopySlots = drift.instanceMatrix.array.slice(0, drift.count * 16);
+  draw({ ...f, p: 1.391 });
+  expect(drift.instanceMatrix.array.slice(0, canopySlots.length)).toEqual(
+    canopySlots,
+  );
+  const heard = impacts.length;
+  for (const time of [127.4, 308.7, 555, 822]) {
+    draw({ ...f, time });
+    draw({ ...f, time, still: true });
+  }
+  expect(impacts).toHaveLength(heard);
+});
+
 function observer() {
   const view = new PerspectiveCamera(65, 1.6, 0.01, 170);
   const hits: number[][] = [],

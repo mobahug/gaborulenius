@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { commonGLSL } from "../../src/world/core";
 import { seaLighting } from "../../src/world/sea";
-import { scatterGLSL } from "../../src/world/underwater";
+import { resolveGLSL } from "../../src/world/lens";
+import { scatterGLSL, volumeGLSL } from "../../src/world/underwater";
 
 async function probe(page: Page, fragment: string) {
   return page.evaluateHandle((lighting) => {
@@ -48,7 +49,22 @@ async function probe(page: Page, fragment: string) {
       return pixel[0] + pixel[1] + pixel[2];
     }
 
-    return { gl, location, intensity };
+    function shadowDepth() {
+      gl.uniform1i(location("reefDepth"), 1);
+      gl.uniform1i(location("swimmerDepth"), 1);
+      const texture = gl.TEXTURE_2D;
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(texture, gl.createTexture());
+      gl.texStorage2D(texture, 1, gl.DEPTH_COMPONENT16, 1, 1);
+      gl.texParameteri(
+        texture,
+        gl.TEXTURE_COMPARE_MODE,
+        gl.COMPARE_REF_TO_TEXTURE,
+      );
+      gl.texParameteri(texture, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    return { gl, location, intensity, shadowDepth };
   }, fragment);
 }
 
@@ -74,9 +90,7 @@ test("only the top of a swimmer catches moving surface light", async ({
     contact,
     distant,
     open,
-  } = await sample.evaluate(({ gl, location, intensity }) => {
-    gl.uniform1i(location("reefDepth"), 1);
-    gl.uniform1i(location("swimmerDepth"), 1);
+  } = await sample.evaluate(({ gl, location, intensity, shadowDepth }) => {
     gl.uniform1f(location("swimmerTexel"), 0.024);
     gl.uniform1i(location("swimmerBlockers"), 2);
     // A subpixel swimmer covers half a filtered footprint. Keep its
@@ -96,16 +110,7 @@ test("only the top of a swimmer catches moving surface light", async ({
     );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     const texture = gl.TEXTURE_2D;
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(texture, gl.createTexture());
-    gl.texStorage2D(texture, 1, gl.DEPTH_COMPONENT16, 1, 1);
-    gl.texParameteri(
-      texture,
-      gl.TEXTURE_COMPARE_MODE,
-      gl.COMPARE_REF_TO_TEXTURE,
-    );
-    gl.texParameteri(texture, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.activeTexture(gl.TEXTURE0);
+    shadowDepth();
     gl.bindTexture(texture, gl.createTexture());
     gl.texStorage2D(texture, 1, gl.RGBA8, 1, 1);
     gl.texParameteri(texture, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -199,4 +204,103 @@ test("a swimmer casts a soft shadow in sunlit open water without darkening the a
   expect(shade).toBeGreaterThan(sun * 0.55);
   expect(Math.abs(short - near)).toBeLessThan(3);
   expect(dark).toEqual(deep);
+});
+
+// Give every pixel the same long ray through moving water. Its apparent
+// brightness may change with the waves but must not depend on screen position.
+test("reconstructing one submerged ray leaves no moving grid on the water", async ({
+  page,
+}) => {
+  const sample = await probe(
+    page,
+    commonGLSL +
+      volumeGLSL +
+      "\n#define WATER\n" +
+      resolveGLSL +
+      `
+    uniform bool resolve;
+    out vec4 colour;
+    void main(){
+      if(resolve){
+        vec2 uv=gl_FragCoord.xy/screen;
+        colour=vec4(illumination(uv,70.).x,0.,0.,1.);
+      }else{
+        float light=scatter(vec2(.5),70.).x;
+        colour=vec4(light,depthKey(70.),0.,1.);
+      }
+    }`,
+  );
+  const result = await sample.evaluate(({ gl, location, shadowDepth }) => {
+    const n = 24;
+    gl.canvas.width = gl.canvas.height = n;
+    gl.viewport(0, 0, n, n);
+    gl.uniform2f(location("screen"), n, n);
+    gl.uniform3f(location("eye"), 0, -12, 0);
+    gl.uniformMatrix4fv(
+      location("rotation"),
+      false,
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    );
+    shadowDepth();
+    const tex = gl.TEXTURE_2D;
+    gl.bindTexture(tex, gl.createTexture());
+    const waves = new Uint8Array(256 * 256 * 4);
+    for (let i = 0; i < 256 * 256; i++) {
+      const u = i % 256,
+        v = i >> 8;
+      waves.set(
+        [
+          127 +
+            48 * Math.sin(0.147 * u) +
+            76 * Math.cos(0.32 * v + 0.38 * Math.sin(0.82 * u)),
+          128,
+          128,
+          63 + 61 * Math.sin(0.27 * u + 0.47 * v),
+        ],
+        4 * i,
+      );
+    }
+    gl.texImage2D(
+      tex,
+      0,
+      gl.RGBA,
+      256,
+      256,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      waves,
+    );
+    gl.generateMipmap(tex);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.uniform1i(location("shafts"), 2);
+    gl.bindTexture(tex, gl.createTexture());
+    gl.texParameteri(tex, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    const pixels = new Uint8Array(n * n * 4);
+    const output = [0, 0.42, 1.12, 2.74, 6.17, 12.41].map((t) => {
+      gl.uniform1f(location("seconds"), t);
+      gl.uniform1i(location("resolve"), 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.copyTexImage2D(tex, 0, gl.RGBA, 0, 0, n, n, 0);
+      gl.uniform1i(location("resolve"), 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      if (gl.getError() !== gl.NO_ERROR)
+        throw new Error("Underwater probe failed");
+      let min = 255,
+        max = 0;
+      for (let y = 2; y < n - 2; y++)
+        for (let x = 2; x < n - 2; x++) {
+          const level = pixels[(x + n * y) * 4];
+          min = Math.min(min, level);
+          max = Math.max(max, level);
+        }
+      return { min, max };
+    });
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return output;
+  });
+  const levels = result.map(({ max }) => max);
+  expect(Math.max(...result.map(({ min, max }) => max - min))).toBeLessThan(3);
+  expect(Math.max(...levels) - Math.min(...levels)).toBeGreaterThan(2);
 });

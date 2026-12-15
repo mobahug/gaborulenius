@@ -349,6 +349,14 @@ test("the play control continues from a phone viewport, sound stays optional and
   const play = page.locator(".tour-trigger");
   const stop = page.locator(".stop-tour");
   await expect(play).toBeVisible();
+  // These controls stay over the moving scene for the whole journey.
+  // Avoid re-blurring the background below them on every frame.
+  const filters = await page
+    .locator(".masthead .mode, .hud :is(.tour-dial, .sound-dial, .stop-tour)")
+    .evaluateAll((buttons) =>
+      buttons.map((el) => getComputedStyle(el).backdropFilter),
+    );
+  expect(filters).toEqual(["none", "none", "none", "none"]);
   const top = await page.evaluate(() => scrollY);
   await play.click();
   await expect(play).toBeHidden();

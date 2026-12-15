@@ -181,7 +181,7 @@ test("the first morpho can fold its wings in front of the orchid in both orienta
         pointerY: 0,
       };
       walk(camera, f, env);
-      trees.draw(f);
+      trees.draw();
       move(f);
       const petals = scene.children.filter(
         (g) =>
@@ -279,7 +279,7 @@ test("all six feet of a resting morpho reach the orchid surface", () => {
       pointerY: 0,
     };
     walk(camera, frame, env);
-    trees.draw(frame);
+    trees.draw();
     const petals = scene.children.filter(
       (g) =>
         g instanceof InstancedMesh &&
@@ -408,7 +408,7 @@ test("nearby feeding blooms stay at full detail as the visitor approaches", () =
       pointerY: 0,
     };
     walk(camera, f, env);
-    trees.draw(f);
+    trees.draw();
     for (const part of scene.children) {
       if (
         !(part instanceof InstancedMesh) ||
@@ -469,7 +469,7 @@ test("hummingbirds sip from more than one orchid, break contact in flight and re
       pointerY: 0,
     };
     walk(camera, f, env);
-    trees.draw(f);
+    trees.draw();
     const centers = orchidThroats(scene).filter((b) => {
       const ndc = b.clone().project(camera);
       return (
@@ -961,14 +961,22 @@ test("the climbing bird folds its toes after push-off and reaches out before tou
     const push = 0.682 + 0.226;
     const contact = push + (name === "Macaw" ? 1.743 : 1.627);
     expect(tick(0)).toBe(0);
+    expect(env.downwash.value.w).toBe(0);
     expect(tick(push)).toBe(0);
     expect(tick(push + 0.11)).toBeGreaterThan(0.31);
+    const wash = env.downwash.value;
+    expect(wash.w).toBeGreaterThan(0.23);
+    expect(
+      new Vector3(wash.x, wash.y, wash.z).distanceTo(body.parent!.position),
+    ).toBeLessThan(0.49);
     expect(tick(push + 0.229)).toBe(1);
     expect(tick(contact - 0.187)).toBe(1);
     const reaching = tick(contact - 0.087);
     expect(reaching).toBeGreaterThan(0.1);
     expect(reaching).toBeLessThan(0.87);
     expect(tick(contact)).toBe(0);
+    tick(contact + 0.51);
+    expect(wash.w).toBe(0);
   }
 });
 

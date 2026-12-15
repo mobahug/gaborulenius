@@ -57,6 +57,7 @@ const interval = 53;
 export function surfaceVisitors(env: Environment) {
   const group = new Group();
   const { spray, breath } = coastalSpray(env);
+  const wake = env.whaleWake.value;
   group.add(spray);
   const breaks = env.breakers.value;
   const updates: ((
@@ -98,8 +99,10 @@ export function surfaceVisitors(env: Environment) {
           const height = i ? 0.962 : 1.381;
           const speed = sign * (i ? 4.649 : 5.173);
           const at = Math.sqrt((2 * height) / gravity);
-          const x = sign * ((second ? -0.411 : 0.027) - i * 1.316);
-          const z = (second ? -32.64 : -27.16) - 1.967 * i;
+          // Both passes cross the open channel, to the left of the
+          // shallow reef at the foot of the returning headland.
+          const x = (second ? -3.27 : -2.937) - i * 0.957;
+          const z = (second ? -32.64 : -28.42) - 1.967 * i;
           animal.visible = Math.abs(age) < 1.02 && (!second || !i);
           if (!second || !i)
             for (const j of [0, 1]) {
@@ -171,27 +174,27 @@ export function surfaceVisitors(env: Environment) {
           0.046 * Math.sin(age * 0.917),
           "YXZ",
         );
+        const speed = sign * 1.426;
         animal.position.set(
-          sign * 1.426 * age - reach + (second ? -0.813 : 0.124),
+          speed * age - reach + (second ? -0.813 : 0.124),
           waterY - 1.153 - 2.946 * down - 3.68 * smooth(1.034, 5.981, age),
           second ? -47.86 : -40.54,
         );
         swim(1.338 + 0.328 * age);
+        outlet.getWorldPosition(vent);
+        const displacement =
+          smooth(-2.01, -0.23, age) * (1 - smooth(1.33, 5.64, age));
+        wake.set(vent.x, vent.z, speed, displacement);
         if (age >= 0 && age < 3.198) {
-          outlet.getWorldPosition(vent);
           if (prior < exhale) sound?.("blow", vent.x * 0.048);
-          breath.set(
-            vent.x - sign * 1.38 * age,
-            Math.max(waterY + 0.219, vent.y),
-            vent.z,
-            age,
-          );
+          breath.set(vent.x, Math.max(waterY + 0.219, vent.y), vent.z, age);
           spray.visible = true;
         }
       });
     });
   }
   function update(f: Frame) {
+    wake.w = 0;
     for (const hit of breaks) hit.w = 0;
     breath.w = -2;
     spray.visible = false;

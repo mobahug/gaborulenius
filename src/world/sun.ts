@@ -2,6 +2,7 @@ import { drawShadow, shadowTarget, type ShadowRenderer } from "./shadow-map";
 import { OrthographicCamera, Mesh, Matrix4, Scene, Vector3 } from "three";
 import { type Environment } from "./core";
 import { contactLayer, skylight, skylightGLSL } from "./skylight";
+import { horizonGLSL } from "./horizon";
 
 export const lightingGLSL = `
 uniform mat4 solarTransform;
@@ -152,8 +153,9 @@ float scatter(vec2 uv,float depth){
   skylightGLSL;
 export const airGLSL =
   lightingGLSL +
+  horizonGLSL +
   `
-vec3 atmosphere(vec3 c,float d,vec3 rd,vec3 eye,float beam){
+vec3 atmosphere(vec3 c,float d,vec3 rd,vec3 eye,float beam,float sea){
   float jitter=hash(gl_FragCoord.xy)-.5;
   float forward=sat(dot(rd,sun));
   float solar=pow(forward,6.);
@@ -180,9 +182,14 @@ vec3 atmosphere(vec3 c,float d,vec3 rd,vec3 eye,float beam){
     l=amber*(beam*(.084+solar*.415+.411*pow(forward,51.)));
     l+=amber*pow(forward,64.)*(.031+.139*beam);
   }else{
-    vec3 mauve=mix(vec3(.085,.108,.188),vec3(.765,.301,.249),horizon);
-    if(d<119.) c=mix(c,mauve,(1.-exp(-d*.021))*.77);
-    l=amber*(.037*solar+.183*pow(forward,63.));
+    vec3 mauve=mix(vec3(.112,.131,.239),vec3(.679,.351,.348),horizon);
+    // Transparent spray changes coverage without writing depth. Keep
+    // distance fog independent of coverage, even against the sky.
+    c=mix(c,mauve,(1.-exp(-d*.018))*.72*(1.-smoothstep(118.,125.,d)));
+    if(rd.y<.002&&d>23.&&sea>0.){
+      c=mix(c,openSea(rd,eye,forward),sea*smoothstep(23.,56.,d));
+    }
+    l=amber*(.019*solar+.094*pow(forward,63.));
   }
   vec3 graded=c+l;
   graded=graded*vec3(1.052,1.026,1.012)-.016;

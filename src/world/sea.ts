@@ -6,6 +6,7 @@ import {
   Scene,
   ShaderMaterial,
 } from "three";
+import { beach, lagoon, sunsetX, sunsetY, surfaceView } from "./route";
 import { mediumGLSL } from "./underwater";
 import { reefLightGLSL } from "./reef-light";
 import { mix, smooth, spline } from "../lib/math";
@@ -16,8 +17,9 @@ import { commonGLSL, setLens, type Environment } from "./core";
 // follows the sandy channel, then leaves the shelf for open water.
 const course = spline([
   [2.26, 0, 0.19, -0.23, -0.032],
-  [2.51, 1.4, 0.51, -0.186, -0.014],
-  [2.76, 4.76, 2.77, -0.14, 0.043],
+  [2.51, 1.63, 0.263, -0.186, -0.014],
+  [2.66, 3.47, 1.49, -0.287, -0.016],
+  [2.81, 5.94, 3.12, -0.131, 0.019],
   [3, 8.48, 4.42, -0.112, -0.083],
   [3.28, 12.67, 5.48, -0.081, 0.067],
   [3.57, 17.33, 6.43, 0.075, 0.05],
@@ -45,34 +47,67 @@ export function dive(cam: PerspectiveCamera, f: Frame, env: Environment) {
   const offset =
     motion *
     (0.24 * Math.sin(t * 0.289 + s * 0.353) + 0.037 * Math.sin(t * 0.663));
+  // During a crossing both sides of the meniscus share the same eye
+  // track. Keep vertical immersion independent so a crest never clips
+  // the near plane. Release the lens gradually as we clear the sill.
+  const entering = f.p < 4;
+  const tide = entering ? lagoon : beach;
+  const lock = entering
+    ? 1 - smooth(2.596, 2.857, f.p)
+    : smooth(5.296, 5.451, f.p);
+  const tilt = entering
+    ? 1 - smooth(2.49, 2.681, f.p)
+    : smooth(5.397, 5.559, f.p);
+  const slim = lock ? surfaceView(cam, f) : 1 - smooth(0.57, 1.319, a);
   cam.position.set(
-    channel(s) + offset,
+    mix(channel(s) + offset, cam.position.x + tide.x, lock),
     -depth +
       motion *
         (0.094 * Math.cos(s * 0.76 + t * 0.54) + 0.047 * Math.sin(t * 0.93)),
-    -s - 0.21 * motion * Math.sin(t * 0.313),
+    mix(
+      -s - 0.21 * motion * Math.sin(t * 0.313),
+      cam.position.z + tide.z,
+      lock,
+    ),
   );
-  cam.fov = 55 + 19 * portrait + 3.46 * smooth(4.22, 4.6, f.p);
+  cam.fov = mix(
+    55 + 19 * portrait + 3.46 * smooth(4.22, 4.6, f.p),
+    cam.fov,
+    lock,
+  );
   const podView = smooth(3.43, 3.874, f.p) * (1 - smooth(4.09, 4.52, f.p));
   cam.rotation.set(
-    pitch +
-      portrait * (0.108 - 0.483 * podView) +
-      (f.pitch ?? 0) +
-      motion * 0.013 * Math.sin(t * 0.33),
-    -bearing + (f.yaw ?? 0) + 0.014 * motion * Math.cos(t * 0.272),
-    motion *
-      (0.013 * Math.sin(t * 0.397 + s * 0.28) - 0.024 * Math.sin(s * 0.6)),
+    mix(
+      pitch +
+        portrait *
+          (0.108 - 0.483 * podView - 0.076 * (1 - smooth(2.74, 2.986, f.p))) +
+        (f.pitch ?? 0) +
+        motion * 0.013 * Math.sin(t * 0.33),
+      cam.rotation.x,
+      tilt,
+    ),
+    mix(
+      -bearing + (f.yaw ?? 0) + 0.014 * motion * Math.cos(t * 0.272),
+      cam.rotation.y,
+      lock,
+    ),
+    mix(
+      motion *
+        (0.013 * Math.sin(t * 0.397 + s * 0.28) - 0.024 * Math.sin(s * 0.6)),
+      cam.rotation.z,
+      lock,
+    ),
     "YXZ",
   );
   cam.updateProjectionMatrix();
   setLens(cam, env);
   env.dark.value = smooth(4.616, 4.978, f.p) * (1 - smooth(5.11, 5.44, f.p));
-  const dusk = smooth(5.19, 5.565, f.p);
+  const dusk = smooth(5.107, 5.471, f.p);
   const open = smooth(3.12, 3.98, f.p);
   env.sun.value
     .set(
-      mix(mix(0.18, 0.395, open), -0.58, dusk),
-      mix(mix(0.88, 0.521, open), 0.35, dusk),
+      mix(mix(0.18, 0.395, open), sunsetX(slim), dusk),
+      mix(mix(0.88, 0.521, open), sunsetY(f.p), dusk),
       mix(-0.982, -0.996, open),
     )
     .normalize()
@@ -153,6 +188,9 @@ vec3 litWater(vec3 color,vec3 p,vec3 n,float shine,float occlusion,vec3 shape){
   #endif
   light+=spec*(clear*gloss*(.624*directExposure+1.114*pool)+rim*sheen+.047*causticLight*clear);
   light*=.47+.53*daylight;
+  #ifdef ROCK
+    light*=smoothstep(.0,.36,1.-dark);
+  #endif
   return throughWater(light,-eye,distance(p,cameraPosition));
 }
 vec3 litWater(vec3 color,vec3 p,vec3 n,float shine,float occlusion){
@@ -194,7 +232,7 @@ export function ceiling(scene: Scene, env: Environment) {
         // Above the critical angle the facet reflects the ocean below it.
         vec3 inward=reflect(rd,n);
         float sky=smoothstep(-.026,.061,t);
-        float dusk=smoothstep(5.22,5.54,place);
+        float dusk=lastLight();
         vec3 transmitted=1.334*(rd-cosI*n)+sqrt(max(0.,t))*n;
         vec3 source=vec3(sun.x*1.334,sqrt(max(0.,1.-1.334*1.334*(1.-sun.y*sun.y))),sun.z*1.334);
         float zenith=sat(transmitted.y);
@@ -204,15 +242,19 @@ export function ceiling(scene: Scene, env: Environment) {
         vec3 pool=mix(vec3(.003,.084,.144),vec3(.113,.521,.627),reflected);
         pool+=vec3(.03,.233,.245)*pow(sat(dot(inward,sun)),8.);
         vec3 day=mix(vec3(.908,1.,.992),vec3(.47,.845,.951),zenith);
-        vec3 sunset=mix(vec3(.954,.636,.446),vec3(.398,.373,.621),zenith);
-        vec3 radiance=mix(day,sunset,dusk)+brightness*mix(vec3(1.),vec3(1.,.762,.43),dusk);
+        vec3 sunset=mix(vec3(1.37,.493,.134),vec3(.488,.28,.519),zenith);
+        vec3 radiance=mix(day,sunset,dusk)+brightness*mix(vec3(1.),vec3(1.41,.647,.179),dusk);
+        pool=mix(pool,vec3(.049,.064,.148)+vec3(.297,.182,.199)*reflected,dusk);
         float edge=exp(-abs(t)*16.);
         float reflection=.023+.977*pow(1.-sqrt(max(0.,t)),5.);
         vec3 surface=mix(pool,radiance,sky*(1.-reflection));
-        surface+=vec3(.31,.579,.638)*edge*(.537+reflected);
+        surface+=mix(vec3(.31,.579,.638),vec3(1.164,.413,.118),dusk)*edge*(.537+reflected);
+        // Long, low-angle swells break up the warm track of the sun.
+        float streak=pow(sat(dot(normalize(rd.xz+grad*.843),normalize(sun.xz))),18.);
+        surface+=dusk*streak*vec3(.877,.334,.127)*(.168+.71*reflected+edge);
         float distanceToSurface=depth/max(.011,rd.y);
         vec3 filterWater=exp(-vec3(.096,.059,.046)*distanceToSurface);
-        water=surface*filterWater*smoothstep(.067,.454,rd.y)*(1.-dark);
+        water=surface*filterWater*smoothstep(.067,.454-.339*dusk,rd.y)*(1.-dark);
       }
       float reach=wetLength(rd,160.,-cameraPosition.y);
       gl_FragColor=vec4(throughWater(vec3(.0),rd,reach)+water,1.);

@@ -1,5 +1,6 @@
 import { scenes } from "../content/chapters";
-import { clamp, smooth } from "../lib/math";
+import { smooth } from "../lib/math";
+import passages from "./crossings.json" with { type: "json" };
 // The pulse train and the frog's throat share the same call envelope.
 export const frogCall = (seconds: number) =>
   smooth(0, 0.114, seconds) * (1 - smooth(0.583, 0.787, seconds));
@@ -87,19 +88,21 @@ export function underWater(
     0.0014 * Math.sin(85.7 * u - 2.8 * time + 1.16 * Math.sin(u * 17 + time));
   return 0.5 - 0.5 * y < water * 1.24 - 0.12 + crest;
 }
-// Only used for reduced-capability browsers and as a placeholder during load.
+// Fractional frames belong to the fallback only. They are never scroll
+// stops and a reduced-motion visitor still sees one view per chapter.
+export const stills = [
+  ...scenes.map((name, at) => ({ name, at })),
+  ...passages,
+].sort((a, b) => a.at - b.at);
+
 export function crossing(p: number) {
-  const a = clamp(Math.floor(p), 0, scenes.length - 2);
-  return {
-    a,
-    b: a + 1,
-    amount:
-      a === 2
-        ? immersion(p)
-        : a === 5
-          ? 1 - immersion(p)
-          : smooth(a + 0.33, a + 0.67, p),
-  };
+  let b = 1;
+  while (b < stills.length - 1 && stills[b].at < p) b++;
+  const a = b - 1,
+    from = stills[a].at,
+    to = stills[b].at;
+  const hold = to - from < 1 ? 0.092 : 0.33;
+  return { a, b, amount: smooth(from + hold, to - hold, p) };
 }
 
 export function progress(scroll: number, stops: number[]) {
@@ -119,6 +122,7 @@ export function opacity(chapter: number, p: number) {
   if (gap === 1 && chapter === 2) return 1 - smooth(0.132, 0.297, distance);
   if (gap === 4 && chapter === 5) return 1 - smooth(0.141, 0.286, distance);
   if (gap === 4 && chapter === 4) return 1 - smooth(0.118, 0.231, distance);
+  if (gap === 2 && chapter === 3) return smooth(2.813, 2.946, p);
   if (gap === 3 && chapter === 3) return 1 - smooth(0.137, 0.268, distance);
   if (gap === 2 || gap === 5) return 1 - smooth(0.122, 0.293, distance);
   return 1 - smooth(0.2, 0.37, distance);

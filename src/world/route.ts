@@ -1,17 +1,14 @@
 import type { PerspectiveCamera } from "three";
 import { clamp, mix, smooth } from "../lib/math";
 import type { Frame } from "../scene/timeline";
-import { footfalls, trailPath } from "../scene/trail";
+import { footfalls, trailPath, walkerX, waterY } from "../scene/trail";
 import { height, length } from "./bridge";
 import { setLens, type Environment } from "./core";
 
-export const waterY = -5.33;
+export { waterY };
 // The last run of steps leaves the end of the suspension bridge exactly at
 // deck height. World Z decreases along the trail. S measures metres forward.
-export function trailX(s: number) {
-  if (s < 0) return 0.546 * Math.sin(-s * 0.431) * smooth(0, 3, -s);
-  return 0.573 * Math.sin((s - length) * 0.431) * smooth(0, 3, s - length);
-}
+export { trailX } from "../scene/trail";
 export function trailY(s: number) {
   if (s < 0) return -0.162 * s + 0.064 * Math.sin(0.873 * s);
   if (s <= length) return height(s);
@@ -20,7 +17,15 @@ export function trailY(s: number) {
     0.25 * smooth(12.81, 15.72, s - length)
   );
 }
-export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
+// The shore scenes have their own local origins. These translations take
+// a point (x, height above the tide, -distance) into the ocean's space.
+export const lagoon = { x: 1.12, z: 48.54 };
+export const beach = { x: 1.13, z: -51.95 };
+
+export const sunsetX = (slim: number) => -0.383 + 0.184 * slim;
+export const sunsetY = (p: number) => 0.116 - 0.076 * smooth(5.41, 6, p);
+
+export function surfaceView(cam: PerspectiveCamera, f: Frame) {
   const p = f.p;
   const dusk = p > 4;
   const slim = 1 - smooth(0.57, 1.319, cam.aspect);
@@ -42,9 +47,6 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
     pitch = mix(0.023, 0.037, rising) + 0.043 * slim;
     bearing = 0.059 * Math.sin(rising * 3.14);
     cam.fov = 62 + slim * 17;
-    env.sun.value
-      .set(-0.383 + 0.184 * slim, 0.116 - 0.076 * rising, -1)
-      .normalize();
   } else {
     const [s, head, tilt, turn] = trailPath(p);
     const pace = 1 - 0.847 * smooth(0.074, 0.329, f.speed ?? 0);
@@ -78,7 +80,7 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
     const drift =
       0.024 * active * Math.sin(t * 0.389) +
       0.037 * hand * Math.sin(t * 0.713) * active;
-    const x = trailX(s) * (1 - smooth(1.86, 2.02, p));
+    const x = walkerX(s, p);
     const floor = s > length ? Math.max(trailY(s), waterY) : trailY(s);
     cam.position.set(
       x + stride + drift,
@@ -90,11 +92,13 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
       0.026 * slim -
       0.0029 * steps * Math.sin(gait * 2) +
       0.0038 * active * Math.cos(t * 0.691);
-    bearing = yaw + 0.00374 * steps * Math.cos(gait);
+    // As the falls draw level, follow the channel to the cleft in the rock.
+    const inset = smooth(2.124, 2.49, p);
+    bearing =
+      yaw + 0.00374 * steps * Math.cos(gait) - (0.064 + 0.164 * slim) * inset;
+    pitch -= inset * 0.052;
     cam.fov = 60 + slim * 18.6 + gap * 1.76 + hand * 1.31;
-    env.sun.value.set(mix(-0.131, -0.092, slim), 0.254, -1).normalize();
   }
-  env.dark.value = dusk ? 1 : 0;
   const roll = active * 0.0038 * Math.cos(t * 0.51);
   cam.rotation.set(
     pitch + (f.pitch ?? 0),
@@ -102,6 +106,18 @@ export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
     -roll,
     "YXZ",
   );
+  return slim;
+}
+
+export function walk(cam: PerspectiveCamera, f: Frame, env: Environment) {
+  const slim = surfaceView(cam, f);
+  const dusk = f.p > 4;
+  if (dusk) {
+    env.sun.value.set(sunsetX(slim), sunsetY(f.p), -1).normalize();
+  } else {
+    env.sun.value.set(mix(-0.131, -0.092, slim), 0.254, -1).normalize();
+  }
+  env.dark.value = dusk ? 1 : 0;
   cam.updateProjectionMatrix();
   setLens(cam, env);
 }

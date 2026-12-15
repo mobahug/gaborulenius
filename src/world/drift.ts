@@ -25,7 +25,8 @@ export function seaCurrent() {
     const channel = smooth(3.38, 3.951, p) * (1 - smooth(4.398, 4.604, p));
     const deep = smooth(4.397, 4.611, p) * (1 - smooth(4.819, 5.206, p));
     offset.x += dt * (0.103 + 0.577 * channel - 0.636 * deep);
-    offset.z -= dt * (0.093 * channel + 0.518 * deep);
+    const inlet = 1 - smooth(2.824, 3.257, p);
+    offset.z -= dt * (0.247 * inlet + 0.093 * channel + 0.518 * deep);
     return offset;
   }
   return { offset, carry };

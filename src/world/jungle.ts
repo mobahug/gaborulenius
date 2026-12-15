@@ -5,11 +5,10 @@ import { random, smooth } from "../lib/math";
 import type { Resources } from "./resources";
 import { type Environment } from "./core";
 import { Branches } from "./mesh";
-import type { Frame } from "../scene/timeline";
-import { fallingLeaves } from "./leaf-fall";
 import { groundcover } from "./groundcover";
 import { wood } from "./wood";
 import { leaves } from "./leaves";
+import { headlandGarden } from "./headland";
 import { vegetation } from "./plants";
 import { baskingLeaves, type Roost } from "./roosts";
 import { epiphytes } from "./flowers";
@@ -39,14 +38,9 @@ export function forest(
   const set = leaves(env, res);
   const branches = new Branches();
   const terrain = dusk ? coastline : bank;
-  const { crown, palm, sapling, vine, fig, plant, heliconia } = vegetation(
-    set,
-    branches,
-    terrain,
-    rand,
-    garden,
-  );
+  const plants = vegetation(set, branches, terrain, rand, garden);
 
+  const { crown, palm, sapling, vine, fig, plant, heliconia } = plants;
   let sites: JungleSites | undefined;
   if (!dusk) {
     fig(-3.886, -10.539, 12.2, 1.028, 1.86);
@@ -353,18 +347,18 @@ export function forest(
       );
     }
   }
+  headlandGarden(plants, dusk);
   const material = wood(env, res);
   const trunks = new Mesh(branches.geometry(), material);
   scene.add(trunks);
   const shade = dusk ? undefined : groundcover(scene, env, res, camera);
   const sway = set.install(scene, camera);
-  const fall = dusk ? undefined : fallingLeaves(scene, set.locate("heliconia"));
   return {
     sites,
-    draw(frame: Frame, bottom = 0) {
+    litter: dusk ? undefined : set.locate("heliconia"),
+    draw(bottom = 0) {
       sway(true, 1, bottom);
       shade?.(true, 1, bottom);
-      fall?.(frame);
     },
   };
 }

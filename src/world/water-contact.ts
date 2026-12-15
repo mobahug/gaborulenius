@@ -1,4 +1,4 @@
-import { type PerspectiveCamera, Vector3 } from "three";
+import { type Object3D, type PerspectiveCamera, Vector3 } from "three";
 import { mix, mod, smooth } from "../lib/math";
 import { underWater, type Frame } from "../scene/timeline";
 import { height, length } from "./bridge";
@@ -53,6 +53,37 @@ export function surfaceHeight(env: Environment) {
         0.039 * a
       : surgeHeight(x, z, t);
     return 0.061 * a + 0.039 * b + 0.012 * surge + sea;
+  };
+}
+
+// Floating litter, rooted pads and nectar stems share the swell and
+// the visitor's wake, including the attenuation at the waterline.
+export function poolBuoyancy(
+  env: Environment,
+  ripple: (x: number, z: number) => number,
+) {
+  const wave = surfaceHeight(env);
+  let time = 0,
+    lift = 1;
+  function height(x: number, z: number) {
+    return waterY + wave(x, z, time, false) * lift + 0.68 * ripple(x, z);
+  }
+  return {
+    update(t: number, camera: PerspectiveCamera) {
+      time = t;
+      lift = 0.42 + 0.58 * smooth(0.058, 0.367, camera.position.y - waterY);
+    },
+    place(pose: Object3D, x: number, z: number, yaw: number, stem = false) {
+      const roll = (height(x + 0.118, z) - height(x - 0.118, z)) / 0.236;
+      const pitch = (height(x, z - 0.118) - height(x, z + 0.118)) / 0.236;
+      pose.position.set(x, height(x, z) + 0.005, z);
+      pose.rotation.set(
+        stem ? 0.29 * pitch + 0.284 + 0.183 * Math.cos(yaw) : pitch,
+        yaw,
+        stem ? 0.29 * roll + 0.18 * Math.sin(yaw * 2) : roll,
+        "ZXY",
+      );
+    },
   };
 }
 

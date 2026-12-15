@@ -146,11 +146,19 @@ These models and the material maps below come from [Poly Haven under CC0](https:
 | day | [Kloofendal 38d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky) |
 | evening | [The Sky Is On Fire](https://polyhaven.com/a/the_sky_is_on_fire) |
 
+## Project demonstrations
+
+The Explorer opens with a short illustration of the walk. The terrain in `src/styles/cover/terrain.webp` comes from `bank` in the Three.js landscape. The route and the camera use the same metre coordinates. The original app screenshot appears as the route fades. All twelve images in the gallery are the originals.
+
+The Neural Decompiler replay uses the `regular-plural-selection-holdout-coordinated-adjective-21` example in the [behaviour manifest](https://github.com/mobahug/neural-decompiler/blob/96f0cc802337bf6a83e877bdfaabcde03d51d479/screening/behavior-candidates/manifest-v1.json). The intervention exchanges the final output of attention head L03.H04 between the two sentences, before applying the layer’s output projection. It illustrates one case in the [count cue study](https://github.com/mobahug/neural-decompiler/blob/96f0cc802337bf6a83e877bdfaabcde03d51d479/research/claims/C002-count-cued-noun-number-circuit.md).
+
+To reproduce the four recorded logit differences, run `python3 tools/island-probe.py` with PyTorch, Transformers, safetensors and the pinned Pythia-70M-deduped weights already cached. The [script](../tools/island-probe.py) reads local weights only. The site stores just the numbers in [replay.ts](../src/ui/replay.ts) and normalises each pair over the two endings “ island” and “ islands”. It makes no inference requests. The percentages describe this pair only and do not measure accuracy.
+
 ## Compact textures
 
 When a visitor requests reduced data or the opening files arrive slowly, the renderer selects smaller texture maps and cover images under `public/compact`. It selects the assets once for the visit. Phone screen size alone never reduces texture quality.
 
-The [offline packing pass](../tools/packing/compact.mjs) resizes the full-quality WebP textures and downsamples the images embedded in the larger GLBs. It decodes the repacked models and checks the mesh attributes, bone indices and animation samples against the originals. The compact files inherit the same asset credits as their sources. After updating the originals or recapturing the fallback images, refresh the compact set from the repository root.
+The [offline packing pass](../tools/packing/compact.mjs) resizes the full-quality WebP textures and downsamples the images embedded in the larger GLBs. It decodes the repacked models and checks the mesh attributes, bone indices and animation samples against the originals. The compact files inherit the same asset credits as their sources. After updating the originals, refresh the compact set from the repository root. Add `-- --stills` to the packing command to update only the fallback images.
 
 ```sh
 npm ci --prefix tools/packing

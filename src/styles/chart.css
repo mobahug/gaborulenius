@@ -1,0 +1,61 @@
+.phones .route-map {
+  opacity: 0;
+  display: none;
+  pointer-events: none;
+  text-shadow: none;
+}
+.map-labels {
+  fill: #fff9e3;
+  stroke: #1c3e36;
+  stroke-width: 10px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  font: 700 29px var(--sans);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Allow the small height map to load one chapter ahead. Only ink
+     the route while the project is in view. */
+  :root:not([data-still])
+    body:is([data-stop="about"], [data-stop="explorer"])
+    .route-map {
+    display: block;
+    background: #355641 url("./cover/terrain.webp") center / cover;
+  }
+  .explorer:not([inert]) .route-map {
+    animation: unfold-map 3.94s both;
+  }
+  .explorer:not([inert]) .trace {
+    stroke-dasharray: 1;
+    animation: trace-walk 2.28s 0.31s ease-in-out both;
+  }
+  .explorer:not([inert]) .pin {
+    stroke-dasharray: 0.001 1.03;
+    animation: trace-pin 2.28s 0.31s ease-in-out both;
+  }
+}
+@keyframes unfold-map {
+  0%,
+  74% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes trace-walk {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes trace-pin {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -0.997;
+  }
+}

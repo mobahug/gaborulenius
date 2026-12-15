@@ -301,7 +301,16 @@ export default {
   shortSkills: "Taidot",
   aboutMore: "Lisää minusta",
   view: "Tutustu projektiin",
-  viewStudy: "Tapaustutkimus",
+  cueLabel: "Valitse lukusana",
+  probeInstructions: "Vaihda lukusanaa ja katso, kumpaa jatkoa malli suosii.",
+  probeSwap: "Vaihda signaali",
+  probeExplain:
+    "Lause pysyy samana. Yhden tarkkaavaisuuspään (L03.H04) tulos sanan ”small” kohdalla lainataan toisesta lauseesta.",
+  probeSource:
+    "Tulokset on tallennettu Pythia-70M-mallilla. Prosentit vertaavat vain näitä kahta vaihtoehtoa.",
+  impact:
+    "Rakensin itsenäisesti kaksi testiympäristöä infrastruktuurista käyttöönottoon asti.",
+  viewStudy: "Kokeile itse",
   viewTimeline: "Koko aikajana",
   viewAll: "Kaikki taidot ja työkalut",
   jump: "Siirry osioon",
@@ -329,9 +338,9 @@ export default {
   explorerIntro:
     "Rakensin The Explorerin luonnonsuojelutiimeille, jotka työskentelevät mobiiliverkon ulkopuolella. GPS-reitit, valokuvat ja kenttähavainnot tallentuvat ilman verkkoyhteyttä ja synkronoituvat yhteyden palatessa.",
   neuralIntro:
-    "Mistä kielimalli tietää, että lukusanan jälkeen tarvitaan englannissa monikko? Jäljitän päätöstä transformer-mallissa ensimmäisestä vihjeestä ennustettuun sanaan.",
+    "Miksi kielimalli valitsee sanan ”island” tai ”islands”? Jäljitin valinnan Pythia-70M-mallissa. Voit muuttaa vastauksen vaihtamalla yhden signaalin.",
   profileIntro:
-    "Olen espoolainen full stack -kehittäjä. Kehitän Tieto Caretechillä Lifecare Patient Insightsia, joka kokoaa eri järjestelmien potilastiedot terveydenhuollon ammattilaisille yhteen näkymään.",
+    "Johdin telineasentajien tiimiä Soukan metroasemalla. Nyt olen Lifecare Patient Insightsin pääkehittäjä Tieto Caretechillä. Sovellus kokoaa potilastiedot hoitohenkilökunnalle yhteen näkymään.",
   projectsLead: "Oma projekti",
   contactLead: "Onko sinulla mielessä projekti tai työmahdollisuus?",
 } as const;

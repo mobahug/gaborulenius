@@ -32,8 +32,8 @@ vec3 underside(vec3 ocean,float x,float h,float y,float depth,float wind){
   float density=exp(min(0.,h)*(19.+wind*12.));
   float refraction=smoothstep(.35,1.3,ripple-.07+.15*wind);
   float sky=refraction*refraction;
-  vec3 dark=place<4.?vec3(.012,.153,.211):vec3(.026,.108,.216);
-  vec3 foam=place<4.?vec3(.54,.91,.925):vec3(.584,.638,.837);
+  vec3 dark=place<4.?vec3(.012,.153,.211):vec3(.056,.067,.148);
+  vec3 foam=place<4.?vec3(.54,.91,.925):vec3(.943,.597,.543);
   vec3 under=mix(dark,foam,sky*.77+reflection*.154);
   vec3 scatter=mix(under,foam,wind*.19);
   float fresnel=clamp(density*(1.71+wind*.43),0.,1.);
@@ -59,7 +59,8 @@ vec3 meniscus(vec3 ocean,vec3 air,vec2 pixel,float depth){
   vec3 reflection=place<4.?vec3(.96,.975,.86):vec3(1.,.69,.51);
   float bubbles=smoothstep(.73,.984,n);
   color=mix(color,vec3(.002,.113,.154),trough*.49);
-  color=mix(color,vec3(.082,.42,.46),belt*(.42+.37*n));
+  vec3 rim=place<4.?vec3(.082,.42,.46):vec3(.436,.212,.233);
+  color=mix(color,rim,belt*(.42+.37*n));
   color+=reflection*(crown*(.098+.26*wind+.15*n)+.454*belt*glints);
   color+=vec3(.71,.96,1.)*trough*bubbles*.215;
   color+=reflection*exp(-abs(h-.003)*116.)*.14*wind;

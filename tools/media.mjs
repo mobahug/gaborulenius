@@ -2,6 +2,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { preview } from "vite";
 import { identity } from "./brand.mjs";
+import passages from "../src/scene/crossings.json" with { type: "json" };
+
+const only = process.argv
+  .find((arg) => arg.startsWith("--only="))
+  ?.slice(7)
+  .split(",");
+const include = (name) => !only || only.includes(name);
 
 const afterPaint = (page) =>
   page.evaluate(
@@ -67,7 +74,7 @@ try {
     await page.addStyleTag({
       content: ".masthead,.hud{display:none!important}",
     });
-    if (!suffix) {
+    if (!suffix && !only) {
       await page.setViewportSize({ width: 1200, height: 630 });
       await afterPaint(page);
       await identity(page, frames);
@@ -100,9 +107,38 @@ try {
       );
       await page.locator("canvas.stage").waitFor({ state: "visible" });
       await afterPaint(page);
+      if (!include(name)) continue;
       const capture = await page.screenshot({ type: "jpeg", quality: 89 });
       frames.set(`scene/stills/${name}${suffix}.jpg`, capture);
       if (id === "home") await saveCover(page, capture, suffix);
+    }
+    // Both habitats are loaded. The public reduced-motion layout stops
+    // at whole chapters, so ask the same worker to draw the two in-between
+    // views directly. No capture controls ship in the production site.
+    for (const { name, at } of passages) {
+      if (!include(name)) continue;
+      const stage = page
+        .workers()
+        .find((worker) => worker.url().includes("stage.worker"));
+      if (!stage) throw Error("No running WebGL worker for " + name);
+      await stage.evaluate((p) => {
+        const frame = {
+          p,
+          time: 0,
+          still: true,
+          pointerX: 0,
+          pointerY: 0,
+          activity: 0,
+        };
+        self.dispatchEvent(
+          new MessageEvent("message", {
+            data: { kind: "draw", update: { frame } },
+          }),
+        );
+      }, at);
+      await afterPaint(page);
+      const capture = await page.screenshot({ type: "jpeg", quality: 80 });
+      frames.set(`scene/stills/${name}${suffix}.jpg`, capture);
     }
     await page.close();
   }

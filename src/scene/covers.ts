@@ -1,5 +1,5 @@
 import { scenes } from "../content/chapters";
-import { crossing } from "./timeline";
+import { crossing, stills } from "./timeline";
 
 export function covers(compact: boolean, portrait: string) {
   const art = document.querySelector<HTMLImageElement>(".base-art")!;
@@ -36,7 +36,7 @@ export function covers(compact: boolean, portrait: string) {
       if (cached.hidden) cached.hidden = false;
       return cached;
     }
-    const name = scenes[i];
+    const { name } = stills[i];
     const picture = document.createElement("picture");
     const source = document.createElement("source");
     source.media = portrait;

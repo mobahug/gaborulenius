@@ -1,17 +1,18 @@
-import { DoubleSide, Mesh, ShaderMaterial, type Scene } from "three";
+import { DoubleSide, Matrix4, Mesh, ShaderMaterial, type Scene } from "three";
 import { mix, random, smooth } from "../lib/math";
 import { commonGLSL, noise, ridge, type Environment } from "./core";
 import type { Resources } from "./resources";
 import { vRock } from "./earth";
 import { Instances } from "./instances";
-import { surface } from "./mesh";
+import { surface, surfaceSampler } from "./mesh";
 import { waterY } from "./route";
+import { twilightGLSL } from "./horizon";
 
 // The three ridges lie at different distances. Keep each silhouette
 // continuous across the channel as the camera moves past the near palms.
 function ridgePoint(dusk: boolean, band: number, x: number, v: number) {
   const reach = dusk ? 39 : 91;
-  const s =
+  let s =
     reach +
     band * 14 -
     (v - 0.5) * 16 +
@@ -23,20 +24,33 @@ function ridgePoint(dusk: boolean, band: number, x: number, v: number) {
   let y =
     (3.4 + relief * (16 + band * 4.85) + 4.65 * facets + crag) * slope - 4.1;
   if (dusk) {
-    const limit = x < 0 ? 17.45 + 5.46 * band : 6.62 + 2.737 * band;
+    const limit = x < 0 ? 18.2 + 5.04 * band : 7.68 + 1.014 * band;
     const edge = Math.abs(x) - limit;
     const rough =
       edge +
       1.9 * (facets - 0.42) +
       3.996 * (relief - 0.5) +
       0.46 * (crag - 0.473);
-    const base = smooth(-1.1, 8.2, rough);
-    const crown = smooth(0.437, 3.664, rough) * smooth(0.14, 0.686, relief);
-    const h = (0.442 + 0.035 * band) * y * (0.377 + 0.836 * facets);
-    y =
-      waterY -
-      0.566 +
-      slope * mix(base * h, crown * (6.47 + band * 3.1), 0.382);
+    const base = smooth(-1.3, 10.1, rough);
+    const crown = smooth(0.17, 5.2, rough) * smooth(0.17, 0.723, relief);
+    const h = (0.432 + 0.083 * band) * y * (0.561 + 0.457 * facets);
+    // Alternate steep rock faces with broken ledges. At this distance
+    // a small amount of erosion is still visible against the sky.
+    const ledge = smooth(0.31, 0.68, noise(x * 0.58 + band, s * 0.36));
+    const mass =
+      mix(base * h, crown * (5.82 + band * 2.71), 0.351) +
+      base * (0.398 * (ledge - 0.5) + 0.536 * (crag - 0.5));
+    // Two low spurs of land recede behind the palm. Build them into the
+    // distant strips so the tide, camera and mirror see the same coast.
+    const toe = band === 2 ? -7.76 : band === 1 ? 0.93 : 6.47;
+    const shoulder = smooth(toe, toe + 5.437, x + relief * 1.22);
+    const knoll = 0.61 + 2.62 * relief + 0.942 * facets;
+    const bay =
+      1 - 0.453 * smooth(-3.9, -1.26, x) * (1 - smooth(-1.26, 2.71, x));
+    const spur = shoulder * knoll * bay * (0.514 + band * 0.291);
+    y = waterY - 0.521 + slope * (Math.max(mass, spur) + crag * 0.175);
+    const point = smooth(-23, -10, x) * (1 - smooth(8, 19, x));
+    s += (band === 2 ? 31 : band === 1 ? 9 : 0) * point;
   }
   return [x, y, -s, 0, v];
 }
@@ -60,6 +74,7 @@ export function mountains(
       vertexShader: vRock,
       fragmentShader:
         commonGLSL +
+        twilightGLSL +
         `
        varying vec3 vWorld,vTint,vN;
        varying vec2 coord;
@@ -82,7 +97,20 @@ export function mountains(
            color=mix(strata*vec3(.274,.346,.334),vec3(.161,.332,.132),open);
            color*=(.446+.721*foliage)*(.741+dot(n,sun)*.312);
          #endif
-         color=mix(color,vec3(.056,.041,.087)+color*vec3(.278,.164,.337),dark);
+         if(dark>.5){
+           vec3 ray=normalize(p-cameraPosition);
+           vec3 mist=seaMist(dot(ray,sun));
+           float high=smoothstep(-5.33,1.3,p.y);
+           float distance=smoothstep(27.,101.,-p.z);
+           float light=sat(dot(n,sun)*.83+.18);
+           vec3 shade=vec3(.048,.047,.107)+color*vec3(.382,.319,.514);
+           #if LEAVES==0
+             shade+=vec3(.382,.183,.098)*light*light*(.486+.692*foliage);
+           #endif
+           // Humid air stacks up in the low valleys between headlands.
+           float veil=(.047+.675*distance)*(.734+.266*(1.-high));
+           color=mix(shade,mist,veil);
+         }
          gl_FragColor=vec4(color,1.);
        }`,
     });
@@ -97,26 +125,47 @@ export function mountains(
   ]);
   const fringe = new Instances(crown, material(true));
   const rand = random(64192);
-  const span = dusk ? 105 : 172;
+  const sample = surfaceSampler(rand);
+  const identity = new Matrix4();
+  const span = 172;
+  const columns = 358;
   for (let strip = 0; strip < 3; strip++) {
-    const form = surface(357, 16, (u, v) =>
-      ridgePoint(dusk, strip, (u - 0.5) * span, v),
-    );
+    const form = surface(columns - 1, 16, (u, v) => {
+      // Spend the existing vertices on the exposed tips of the bay.
+      const t = u - 0.5;
+      return ridgePoint(dusk, strip, t * (dusk ? 61 + 176 * t * t : span), v);
+    });
     const mountain = new Mesh(form, mat);
     mountain.renderOrder = 29;
     mountain.layers.set(1);
     scene.add(mountain);
-    // Small crowns catch light on the ridgeline. Their feet are inside
-    // the rock, so a change of viewing angle never detaches a tree.
+    // Redistribute some of the existing crowns onto the visible crest.
+    // Both crest and face samples touch actual triangles, even over
+    // steep rock ledges that would separate from a resampled height.
+    const vertices = form.attributes.position;
     for (let i = 0; i < 792; i++) {
-      const x = span * (rand() - 0.5);
-      const [, y, z] = ridgePoint(dusk, strip, x, 0.238 + 0.536 * rand());
+      let x, y, z;
+      if (dusk && i < columns) {
+        let summit = i;
+        for (let j = i + columns; j < vertices.count; j += columns) {
+          if (vertices.getY(j) > vertices.getY(summit)) summit = j;
+        }
+        x = vertices.getX(summit);
+        y = vertices.getY(summit);
+        z = vertices.getZ(summit);
+      } else if (dusk) {
+        const { point } = sample(form, identity);
+        ({ x, y, z } = point);
+      } else {
+        x = span * (rand() - 0.5);
+        [, y, z] = ridgePoint(false, strip, x, 0.238 + 0.536 * rand());
+      }
       if (y < (dusk ? waterY + 0.26 : 1)) continue;
-      const s = (0.391 + rand() * 1.34) * (dusk ? 0.776 : 1.55);
+      const s = (0.391 + rand() * 1.34) * (dusk ? 0.508 : 1.55);
       const scale = 0.638 + rand() * 0.475;
       fringe.put(
         x,
-        y - 0.092 * s,
+        y - (dusk ? 0.186 : 0.092) * s,
         z,
         s,
         s * (0.791 + 0.272 * rand()),

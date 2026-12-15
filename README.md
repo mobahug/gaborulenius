@@ -23,6 +23,7 @@ Open the local address printed by Vite. Add a path from the table to choose a st
 | `/?read` | Compact reading and printing view |
 | `/fi.html?read` | Finnish reading view |
 | `/#explorer-details` | The Explorer and its 12 screenshots |
+| `/#neural-case` | Interactive replay of the singular and plural prediction experiment |
 | `/#neural-method` | Neural Decompiler research method |
 | `/#timeline` | Full work and education history |
 | `/#work` | Work projects |
@@ -37,6 +38,7 @@ The seven section anchors are `#home`, `#about`, `#explorer`, `#neural`, `#exper
 - Moving the pointer lets the animals notice you and keeps the camera steady. Drag to turn, then release to ease back. On touchscreens a horizontal drag looks around, a vertical swipe scrolls and a pinch zooms.
 - Watch a butterfly settle, fold its wings and open them to bask. Brush past it to see it leave and return. Follow the hummingbirds from flower to flower. Approach the two conures on the bridge or tap one to set the pair in flight. Tap the macaw or toucan to hear its call and watch it fly to another branch. Stop to see it return. Surprise the blue frog on the first right-hand bridge post and watch the leaf bend as it lands.
 - Brush across the pool to leave a wake. Tap for a splash. The drops land back in the pool and start smaller waves. Watch a dragonfly ride a lily pad, dart up when a ripple passes and settle again.
+- As The Explorer appears, its map traces the path you just walked. Follow the bent palm above the lagoon, dive under the limestone arch and look for the palm from the opposite side of the headland at sunset.
 - Underwater, run a finger or the pointer near a school to part it. Tap to release bubbles, get the turtle to bank or catch the attention of a dolphin or humpback. Try the tips of the moving fins. Watch the bubbles rise from the responding animal. The calf and adult make different calls when sound is enabled. Stop at **Experience** to see a humpback overtake a shoal. Tap it for a slow turn. Closer to the reef, a tap sends the clownfish into their anemone. Deeper down, touch a manta wing or a jellyfish bell. As the manta passes overhead, look for the remora between its gills. Wildlife also moves and reacts between scrolls.
 - At **Contact**, stay by the water to see dolphins jump and a humpback surface to breathe. The visits alternate with quiet stretches.
 - Choose **Play journey** in the bottom controls or the chapter menu to continue from the current view. At the shore it restarts. The pause button, Escape, scrolling or touching the scene returns control to the visitor.
@@ -64,6 +66,8 @@ Browser tests exercise native scrolling, touch and pointer gestures, real WebGL 
 
 After visual changes, run `npm run media` to capture desktop and portrait fallback scenes and refresh both sets of branding. After changing scene assets, refresh the [small textures](docs/assets.md#compact-textures) as well. Then rebuild. The generated images are in the repository so routine builds can run without a browser.
 
+To update just the water passages, run `npm run media -- --only=lagoon,arch,fish,whales,surfacing,shore` and `npm --prefix tools/packing run compact -- --stills`. The two fractional views in `src/scene/crossings.json` let the fallback show the same dive and ascent without changing the seven reading positions. If you change the trail or banks, run `npm --prefix tools/packing run chart` to bake a new map for The Explorer. The chart and packing commands require `npm ci --prefix tools/packing` once.
+
 To audit the published page, run the following commands with Chrome available. The first uses Lighthouse’s mobile defaults. Repeat with `fi.html` or `?read` appended to the URL to check another entry point.
 
 ```sh
@@ -90,9 +94,11 @@ Asset paths are relative so the same build can live under a project path. Before
 | `src/scene/` | Opening animation, scroll and gesture input, animation timing, camera smoothing, chapter visibility and the guided tour |
 | `src/scene/renderer.ts`, `src/world/stage.worker.ts`, `src/world/run.ts` | Canvas ownership, frame scheduling and the shared worker and in-page WebGL entry point |
 | `src/world/index.ts`, `habitats.ts`, `core.ts`, `mesh.ts`, `instances.ts`, `detail.ts`, `resources.ts`, `loading.ts`, `resolution.ts` | Three.js renderer, resources, procedural meshes and view-dependent instance batches |
-| `src/world/route.ts`, `terrain.ts`, `bridge.ts` | Walking path, climb and descent, stone steps, cliffs and suspended timber bridge |
+| `src/world/route.ts`, `terrain.ts`, `headland.ts`, `tidal-rocks.ts`, `bridge.ts` | Walking path, stone steps, suspended timber bridge, limestone arch and coastal cliffs |
+| `src/scene/trail.ts`, `chart.ts`, `src/ui/trail-map.ts`, `tools/packing/chart.mjs` | Trail coordinates, relief map and animated GPS trace |
+| `src/scene/letter.ts`, `src/world/intro-flight.ts` | Butterfly landing point on the name and flight to the orchid |
 | `src/world/jungle.ts`, `plants.ts`, `groundcover.ts`, `hanging.ts`, `leaf-fall.ts`, `flowers.ts`, `wood.ts` | Forest, vines, undergrowth, flowers, palms and weathered timber |
-| `src/world/sun.ts`, `shadow-map.ts`, `skylight.ts`, `sky.ts`, `lens.ts` | Static and moving shadows, atmosphere, sunset and final lens effects |
+| `src/world/sun.ts`, `shadow-map.ts`, `skylight.ts`, `sky.ts`, `horizon.ts`, `ridges.ts`, `lens.ts` | Static and moving shadows, atmosphere, sunset and final lens effects |
 | `src/world/birds.ts`, `perch.ts`, `perched-response.ts`, `conures.ts`, `hummingbirds.ts`, `flock.ts`, `swifts.ts`, `flight-feathers.ts` | Perches, feeding, flight and flocking |
 | `src/world/frog.ts`, `foraging.ts`, `insect.ts`, `butterflies.ts`, `butterfly-visit.ts`, `roosts.ts`, `morpho.ts`, `fliers.ts`, `observe.ts` | Hunting, jumping, flower visits, resting places, insect flight and attention |
 | `src/world/falls.ts`, `pool.ts`, `waterline.ts`, `water-contact.ts`, `water-shader.ts`, `water-lilies.ts`, `wave-patch.ts`, `splashes.ts`, `spray.ts`, `bubbles.ts` | Cascades, mirrored water, ripples, the two crossings and droplets on the lens |
@@ -106,7 +112,13 @@ Camera progress runs from 0 to 6. Integers are the seven reading positions. The 
 
 The forest caches shadows for fixed objects in world space. A second depth map follows wings, leaves and other moving objects every frame. A small overhead view of nearby wildlife measures the skylight blocked by a bird or frog on its perch, even in deep shade. The lighting pass combines this with contact shading from the camera.
 
+The two halves of the lagoon arch share a mesh. The cameras use matching positions, bearings and fields of view while crossing the waterline. The return cliffs follow the headland and leave space for the surfacing pod. Tests project the same points through both cameras and check clearance against the actual rock triangles.
+
+At sunset, the sea extends beyond the local wave mesh. The distant surface meets the sky at an angle determined by eye height. The sky, the ridges and the open sea share a haze colour and solar bearing. The atmosphere pass uses the scene's existing alpha channel to leave rocks, wildlife and spray in front of the water. Only the sunset reflection needs mipmaps.
+
 Underwater, the reef casts static shadows. Each swimmer, including a fish outside the camera view, casts a moving silhouette into a separate light map. The map stores both depth and coverage. Fin shadows stay sharp against the body and soften as the animal swims away from the sand. The same light samples used for sunbeams measure how much water lies in shadow beneath a passing pod. In the deep, translucent jellyfish dim the glow behind them.
+
+In `underwater.ts`, each ray uses 16 samples. The centre and four neighbours in `lens.ts` sample five different fractions of a step. Keep the one-texel spacing and equal weights together to avoid a moving grid in open water. The browser test renders a single ray across a WebGL surface and checks that the result stays spatially uniform as the waves move.
 
 Level-of-detail changes use a distance band and complementary coverage on the two visible meshes. The small reef fish use two sets of triangle indices with shared vertices. The light sees just one version of each fish. Keep both versions aligned to the same origin when replacing a model.
 

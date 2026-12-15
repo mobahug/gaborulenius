@@ -20,7 +20,7 @@ export function careerHighlights(t: Messages) {
       const [role, organization] = t[`event${id}Title`].split(" – ");
       const date = t[`event${id}When`].split(", ")[1];
       return `<button class="job" data-open="timeline" data-job="${id}" aria-haspopup="dialog">
-   <span><strong>${organization}</strong><small>${role}</small></span><span>${date}</span>${icon("plus")}</button>`;
+   <span><strong>${organization}</strong><small>${role}</small>${id === "TietoCaretech" ? `<span class="impact">${t.impact}</span>` : ""}</span><span>${date}</span>${icon("plus")}</button>`;
     })
     .join("");
   return `<div class="copy-block">
@@ -36,7 +36,7 @@ export function careerSummary(t: Messages) {
       (
         id,
       ) => `${id === "Hive" ? `<h2 id="education">${t.qrEducation}</h2>` : ""}<h3>${t[`event${id}Title`]}</h3>
- <small>${t[`event${id}When`]}</small><p>${id === "Anyhau" ? t.projectAnyhauTitle : t[`event${id}P1`]}</p>`,
+ <small>${t[`event${id}When`]}</small><p>${id === "Anyhau" ? t.projectAnyhauTitle : t[`event${id}P1`]}</p>${id === "TietoCaretech" ? `<p>${t.impact}</p>` : ""}`,
     )
     .join("");
   return entries + `<p><strong>${certification}</strong></p>`;

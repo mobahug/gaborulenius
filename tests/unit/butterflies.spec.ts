@@ -59,8 +59,34 @@ function flight(aspect = 1.66, flowers: Vector3[] = []) {
       match: mat.equals(wing),
     };
   };
-  return { scene, f, camera, move, at, lobes, bodies };
+  return { scene, env, f, camera, move, at, lobes, bodies };
 }
+
+test("a near wingbeat scatters a butterfly and it rejoins its own circuit", () => {
+  const moving = flight(),
+    calm = flight();
+  const here = calm.at().position;
+  const gust = moving.env.downwash.value;
+  gust.set(here.x + 0.26, here.y + 0.27, here.z + 0.04, 0.82);
+  moving.move(0.01);
+  gust.w = 0;
+  let gap = 0,
+    unaffected = 0;
+  for (let i = 1; i <= 180; i++) {
+    moving.move(i / 60);
+    calm.move(i / 60);
+    gap = Math.max(gap, moving.at().position.distanceTo(calm.at().position));
+    unaffected = Math.max(
+      unaffected,
+      moving.at(2).position.distanceTo(calm.at(2).position),
+    );
+  }
+  expect(gap).toBeGreaterThan(0.27);
+  expect(unaffected).toBeLessThan(0.0001);
+  expect(moving.at().position.distanceTo(calm.at().position)).toBeLessThan(
+    0.001,
+  );
+});
 
 test("morphos turn with their flight and show both faces of the wings from a stationary viewpoint", () => {
   for (const aspect of [390 / 844, 1.66]) {

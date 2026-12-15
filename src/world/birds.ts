@@ -270,11 +270,12 @@ export function birds(
     humming = hummingbirds(scene, env, res, camera, trees.nectar);
   const visitor = toucan(scene, env, res, camera, trees.toucan);
   return (f: Frame) => {
+    env.downwash.value.w = 0;
     perch(f);
+    visitor(f);
     conurePair(f);
     swarm(f);
     frogs(f);
     humming(f);
-    visitor(f);
   };
 }

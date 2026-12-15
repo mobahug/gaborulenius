@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { Scene, Vector3 } from "three";
+import { PerspectiveCamera, Scene, Vector3 } from "three";
 import { surfaceVisitors } from "../../src/world/surfacing";
 import { environment } from "../../src/world/core";
-import { waterY } from "../../src/world/route";
+import { walk, waterY } from "../../src/world/route";
 import { type PlayEffect } from "../../src/scene/timeline";
 import { rigFixture } from "./rig-fixture";
 
@@ -67,6 +67,55 @@ test("the headland has quiet intervals between arcs and a breath above the waves
   update({ ...frame(68), still: true });
   expect(group.visible).toBeFalsy();
   expect(env.breakers.value.every((r) => !r.w)).toBeTruthy();
+});
+
+test("the surface wake follows the blowhole and recedes between passes", async () => {
+  const { env, group, update } = await coast();
+  const vent = group.getObjectByName("Blowhole")!;
+  const position = new Vector3();
+  update(frame(0));
+  for (const [time, direction] of [
+    [13.717, -1],
+    [41.43, 1],
+  ]) {
+    update(frame(time));
+    const wake = env.whaleWake.value;
+    vent.getWorldPosition(position);
+    expect(wake.x).toBeCloseTo(position.x);
+    expect(wake.y).toBeCloseTo(position.z);
+    expect(Math.sign(wake.z)).toBe(direction);
+    expect(wake.w).toBeGreaterThan(0.9);
+    update(frame(time + 3.3));
+    expect(wake.w).toBeGreaterThan(0);
+    expect(wake.w).toBeLessThan(0.8);
+    update(frame(time + 7));
+    expect(wake.w).toBe(0);
+  }
+  update(frame(53 + 13.717));
+  update({ ...frame(67), still: true });
+  expect(env.whaleWake.value.w).toBe(0);
+});
+
+test("the dolphin exits and re-enters in the open channel, including on a narrow phone", async () => {
+  const { env, update } = await coast();
+  const point = new Vector3();
+  const camera = new PerspectiveCamera(55, 360 / 812);
+  let crossings = 0;
+  for (let i = 0; i <= 30 * 30; i++) {
+    const f = frame(i / 30);
+    update(f);
+    walk(camera, f, env);
+    for (const hit of env.breakers.value) {
+      if (!hit.w || hit.z < 0 || hit.z >= 1 / 30) continue;
+      point.set(hit.x, waterY, hit.y).project(camera);
+      // Beyond the middle of the frame the low rocks in front of the
+      // headland obscure the splash, even when the dolphin clears them.
+      expect(point.x).toBeLessThan(0.025);
+      expect(point.x).toBeGreaterThan(-0.94);
+      crossings++;
+    }
+  }
+  expect(crossings).toBe(6);
 });
 
 test("each breach and breath sounds once, even on a slow frame or a second circuit", async () => {

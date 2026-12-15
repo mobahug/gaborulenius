@@ -166,17 +166,23 @@ export function butterflies(
         const near = interest(camera, f, position, radius * 1.37);
         const pressed =
           tap && interest(camera, f, position, radius, true) > 0.08;
+        // A bird passing within a wingspan has the same effect as a
+        // hand. Leave the guide free to complete its first landing.
+        const gust = env.downwash.value;
+        const startledByBird =
+          gust.w > 0.32 &&
+          (fly !== visitor || ageOfGuide > approachTime + 3) &&
+          screen.set(gust.x, gust.y, gust.z).distanceToSquared(position) < 1.53;
         if (near < 0.1) fly.armed = true;
         if (
-          (pressed || (fly.armed && near > 0.58)) &&
+          (pressed || startledByBird || (fly.armed && near > 0.58)) &&
           t - fly.startled > 2.91
         ) {
-          const visitor = pressed ? (f.hitX ?? 0) : f.pointerX;
-          const sideOfHand = screen.copy(position).project(camera).x - visitor;
-          fly.escape =
-            Math.abs(sideOfHand) > 0.018
-              ? Math.sign(sideOfHand)
-              : -Math.sign(x);
+          const hand = pressed ? (f.hitX ?? 0) : f.pointerX;
+          const away = startledByBird
+            ? position.x - gust.x
+            : screen.copy(position).project(camera).x - hand;
+          fly.escape = Math.abs(away) > 0.018 ? Math.sign(away) : -Math.sign(x);
           fly.fromRest = land === 1;
           fly.delay += paused;
           if (fly.fromRest && forward.z > 0) fly.escape *= -1;

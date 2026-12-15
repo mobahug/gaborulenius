@@ -85,7 +85,10 @@ vec2 sampleContact(vec4 s,float key,float weight){
   return vec2(s.z*w,w);
 }
 vec3 illumination(vec2 uv,float depth){
-  vec2 stepSize=.937/vec2(textureSize(shafts,0));
+  vec2 stepSize=1./vec2(textureSize(shafts,0));
+  #ifndef WATER
+    stepSize*=.937;
+  #endif
   vec4 c=texture2D(shafts,uv);
   vec4 a=texture2D(shafts,uv+vec2(stepSize.x,0.));
   vec4 b=texture2D(shafts,uv-vec2(stepSize.x,0.));
@@ -94,14 +97,21 @@ vec3 illumination(vec2 uv,float depth){
   float key=depthKey(depth);
   vec2 contact=sampleContact(c,key,2.4)+sampleContact(a,key,1.)+sampleContact(b,key,1.)
                +sampleContact(f,key,1.)+sampleContact(g,key,1.);
-  vec2 beam=c.ra*.39+(a.ra+b.ra+f.ra+g.ra)*.1525;
+  #ifdef WATER
+    // Equal weights cancel the five sampling phases in scatter().
+    // Only the light field is integrated, never the animal's colour.
+    vec2 beam=(c.ra+a.ra+b.ra+f.ra+g.ra)*.2;
+  #else
+    vec2 beam=c.ra*.39+(a.ra+b.ra+f.ra+g.ra)*.1525;
+  #endif
   return vec3(beam.x,contact.x/(.25+contact.y),beam.y);
 }
 
 // Limit subpixel shimmer on ropes and fern edges. Defocus grows with
 // distance from the focal plane, leaving the subject and path in focus.
-vec3 photograph(vec2 uv,float depth){
-  vec3 c=texture2D(envColor,uv).rgb;
+vec4 photograph(vec2 uv,float depth){
+  vec4 pixelColor=texture2D(envColor,uv);
+  vec3 c=pixelColor.rgb;
   float focus=1.8*sat(1.71/depth-.86)+.576*smoothstep(12.,38.,depth);
   vec2 pixel=(.506+focus*min(1.43,screen.y/886.))/screen;
   vec3 a=texture2D(envColor,uv-pixel.xy).rgb;
@@ -111,6 +121,6 @@ vec3 photograph(vec2 uv,float depth){
   vec3 mean=(a+b+f+g)*.25;
   float contrast=dot(abs(c-mean),vec3(.243,.668,.089));
   float blend=smoothstep(.021,.164,contrast);
-  return mix(c,mean,min(.756,.123+.415*blend+.543*focus));
+  return vec4(mix(c,mean,min(.756,.123+.415*blend+.543*focus)),pixelColor.a);
 }
 `;

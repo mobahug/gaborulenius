@@ -1,10 +1,13 @@
 import { Mesh, PlaneGeometry, Scene, ShaderMaterial } from "three";
 import { commonGLSL, type Environment } from "./core";
 import type { Resources } from "./resources";
+import { twilightGLSL } from "./horizon";
 
 // Orient each equirectangular cloud layer to the same solar azimuth that
 // drives surface lighting, shadow projection and the planar reflection.
-const skyGLSL = `
+const skyGLSL =
+  twilightGLSL +
+  `
 uniform sampler2D clouds;
 vec3 skyColor(vec3 ray){
   vec2 forward=normalize(sun.xz);
@@ -27,22 +30,30 @@ vec3 skyColor(vec3 ray){
   }else{
     float angle=atan(local.x,local.z);
     float elevation=asin(clamp(ray.y,0.,.999));
-    float latitude=.017+.521*elevation;
-    float u=.65+.111*angle+sin(t*.026)*.007;
-    float v=clamp(latitude,.023,.985);
-    // Keep the full field of view above the photographed coastline.
-    v=max(v,.187*smoothstep(.15,.21,abs(u-.667)));
-    vec3 deck=texture2D(clouds,vec2(u,v)).rgb;
-    float horizon=1.-smoothstep(-.037,.61,elevation);
-    vec3 grade=mix(vec3(.64,.666,.83),vec3(1.13,.77,.624),horizon);
-    sky=pow(deck,vec3(1.27,1.6,1.63))*grade;
-    sky+=vec3(.104,.063,.078);
-    vec3 haze=vec3(.956,.511,.327)*(.491+.509*pow(a,4.));
-    sky=mix(sky,haze,.539*(1.-smoothstep(.001,.117,elevation)));
-    sky+=vec3(.127,.049,.008)*pow(a,13.);
-    sky+=vec3(.111,.193,.057)*pow(a,157.);
-    sky+=vec3(1.,.876,.546)*pow(a,2341.)*.595;
-    sky+=vec3(1.,.916,.819)*smoothstep(.999888,.999921,a);
+    float u=.648+.157*angle+sin(t*.026)*.007;
+    // Sample a real range of elevations even near the horizon. Outside
+    // the channel lift the field past the skyline in the cloud panorama.
+    float flank=smoothstep(.151,.244,abs(u-.657));
+    float v=.011+.637*elevation+.188*flank;
+    vec3 deck=texture2D(clouds,vec2(u,min(v,.982))).rgb;
+    float low=1.-smoothstep(.024,.538,elevation);
+    vec3 grade=mix(vec3(.71,.804,.949),vec3(1.026,.804,.686),low);
+    sky=pow(deck,vec3(1.206,1.367,1.343))*grade+vec3(.045,.037,.057);
+    sky+=vec3(.099,.045,.016)*pow(a,11.);
+    sky+=vec3(.126,.127,.057)*pow(a,172.);
+    // Thin, wind-sheared cloud at lower altitude. Keep its silhouette
+    // separate from the high deck so their relative motion is visible.
+    float veil=texture2D(clouds,vec2(.544+.36*angle+.018*sin(.047*t),.148+elevation*1.79)).r;
+    float streak=(1.-smoothstep(.608,.842,veil))*(1.-smoothstep(.068,.212,elevation));
+    sky*=1.-streak*vec3(.073,.124,.088);
+    float air=1.-exp(-max(.0,elevation-.001)*24.);
+    sky=mix(seaMist(a),sky,air);
+    // Resolve the solar limb and its narrow corona independently of
+    // the angular resolution of the cloud texture.
+    float radius=length(vec2(local.x,1.057*(ray.y-sun.y)));
+    float limb=1.-smoothstep(.0106,.0121,radius);
+    vec3 radiance=vec3(1.,.818,.471)*(.752*exp(-radius*58.)+.143*exp(-radius*17.));
+    sky+=radiance*air+vec3(1.,.932,.728)*limb*(1.-.619*streak);
   }
   return sky;
 }
@@ -75,7 +86,7 @@ export function sky(
       void main(){
         if(baking)discard;
         vec3 ray=normalize(vec3(corner*lens,-1.)*mat3(viewMatrix));
-        gl_FragColor=vec4(skyColor(ray),1.);
+        gl_FragColor=vec4(skyColor(ray),1.-dark);
       }
     `,
     }),

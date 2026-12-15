@@ -90,6 +90,44 @@ test("the lagoon and shore share the floor shader until both maps reach the GPU"
   expect(calls).toContain("poll");
 });
 
+test("the open sea filters its reflection without charging the lagoon for mipmaps", () => {
+  const env = environment();
+  env.screen.value.set(1440, 900);
+  const camera = new PerspectiveCamera();
+  const lagoon = new Scene(),
+    shore = new Scene();
+  const refresh: boolean[] = [];
+  const surface = pool(
+    env,
+    {
+      getContext: () => gpu([]).gl,
+      getRenderTarget: () => null,
+      setRenderTarget(target) {
+        if (target) {
+          const map = target.texture;
+          assert(map instanceof Texture);
+          refresh.push(map.generateMipmaps);
+        }
+      },
+      render() {},
+    },
+    { get: () => new Texture() },
+  );
+  // Even a jump via the site navigation within a single frame must
+  // refresh the reflection, while two views of the same pool can share it.
+  for (const p of [2, 2, 6, 6, 2]) {
+    surface.draw(p > 4 ? shore : lagoon, camera, {
+      p,
+      time: 0,
+      pointerX: 0,
+      pointerY: 0,
+      activity: 0,
+      still: true,
+    });
+  }
+  expect(refresh).toEqual([false, true, false]);
+});
+
 test("background textures leave room for frames and one failure cannot block later uploads", async () => {
   const log: string[] = [];
   const upload = textureUploads(

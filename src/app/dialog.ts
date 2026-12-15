@@ -3,6 +3,7 @@ import type { Stop } from "../content/chapters";
 import { LINKS } from "../content/data";
 import { detailLink, type Panel } from "../content/routes";
 import { detailBody } from "../ui/details";
+import { startReplay } from "../ui/replay";
 import { gallery } from "./gallery";
 import { icon } from "../ui/icons";
 
@@ -93,6 +94,7 @@ export function portfolioDialog(
     paper.innerHTML = detailBody(t, lang, id, read);
     paper.querySelector("h2")!.id = "detail-title";
     dialog.dataset.view = id;
+    if (id === "neural-case") startReplay(paper, lang);
     if (id === "menu") {
       paper
         .querySelector('a[href="#' + current + '"]')

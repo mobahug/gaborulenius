@@ -67,6 +67,20 @@ test("no WebGL still has working scenery, navigation and portfolio content", asy
         .evaluate((el) => (el as HTMLImageElement).currentSrc),
     )
     .toContain("fish-mobile.jpg");
+  for (const [stop, name] of [
+    [2.58, "arch"],
+    [5.525, "surfacing"],
+  ] as const) {
+    await position(page, stop);
+    const cover = page.locator(`img.${name}`);
+    await expect(cover).toHaveCSS("opacity", "1");
+    await expect
+      .poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    await expect
+      .poll(() => cover.evaluate((img: HTMLImageElement) => img.currentSrc))
+      .toContain(`${name}-mobile.jpg`);
+  }
 });
 
 test("the document can be read with scripting turned off", async ({

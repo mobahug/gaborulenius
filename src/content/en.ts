@@ -299,7 +299,16 @@ export default {
   shortSkills: "Skills",
   aboutMore: "More about me",
   view: "View project",
-  viewStudy: "Case study",
+  cueLabel: "Choose a number",
+  probeInstructions: "Change the number to see which ending the model prefers.",
+  probeSwap: "Swap the signal",
+  probeExplain:
+    "Keep the words fixed and borrow one attention head’s output at “small” from the other sentence (L03.H04).",
+  probeSource:
+    "Recorded with Pythia-70M. The percentages compare these two endings only.",
+  impact:
+    "I built two test environments on my own, from infrastructure to deployment.",
+  viewStudy: "Try the experiment",
   viewTimeline: "Full timeline",
   viewAll: "All skills & tools",
   jump: "Jump to a section",
@@ -327,9 +336,9 @@ export default {
   explorerIntro:
     "I built The Explorer for conservation teams working beyond mobile coverage. It records GPS trails, photos and field observations offline, then syncs them when the team reconnects.",
   neuralIntro:
-    "How does a language model know to use a plural noun after a number? I trace that decision through a transformer, from the first clue to the word it predicts.",
+    "What makes a language model choose “island” or “islands”? I traced that choice through Pythia-70M. You can change the answer by swapping a single signal.",
   profileIntro:
-    "I’m a full-stack developer based in Espoo, Finland. At Tieto Caretech, I build Lifecare Patient Insights, bringing patient records from different systems into one view for clinicians.",
+    "I led a scaffolding crew at Soukka metro station. Today I’m the primary developer of Lifecare Patient Insights at Tieto Caretech, bringing patient records together for clinicians.",
   projectsLead: "Personal project",
   contactLead: "Have a project in mind or a role you’d like to discuss?",
 } as const;

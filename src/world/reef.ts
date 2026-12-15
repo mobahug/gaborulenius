@@ -6,8 +6,11 @@ import type { Frame } from "../scene/timeline";
 import { reefObstacles, type AvoidTerrain } from "./avoidance";
 import { grazers, type Scrape } from "./grazers";
 import { coral } from "./fan";
+import { Instances, passages } from "./instances";
 import { bands } from "./waterline";
 import { seabed } from "./seabed";
+import { returnShelf, undercut } from "./tidal-rocks";
+import { tidalArch } from "./headland";
 import { shelf } from "./shelf";
 import { colonies } from "./colonies";
 import { hostAnemones, clownfish } from "./anemones";
@@ -21,7 +24,16 @@ export function reef(
 ) {
   const bed = seabed(scene, env, res, eye);
   const fan = coral(scene, eye, env);
-  const shade = [bed.debris, bed.shells];
+  const opening = tidalArch(bed.rock, true);
+  const vault = opening.passage(scene, eye);
+  const chips = new Instances(bed.debris.geo, bed.rock);
+  const roots = undercut(opening, chips);
+  const threshold = passages([
+    vault,
+    roots.passage(scene, eye),
+    chips.passage(scene, eye),
+  ]);
+  const shade = [bed.debris, bed.shells, opening, chips, roots];
   const solids: ((visible: boolean, height: number) => void)[] = [];
   const plants: typeof solids = [];
   let steer: AvoidTerrain | undefined;
@@ -34,7 +46,13 @@ export function reef(
     dome = res.specimen("brain"),
     clown = res.specimen("clownfish");
 
+  let shore: ReturnType<typeof passages> | undefined;
   async function attach() {
+    const { cliff, ledges } = returnShelf(bed.rock);
+    shore = passages([
+      cliff.passage(scene, eye),
+      ledges.passage(scene, eye, { maxDistance: 28 }),
+    ]);
     // Coral placement depends on the sampled rock surfaces alone. Start
     // as soon as the scans arrive, while the marine rigs are downloading.
     const [[rock, corals], brain] = await Promise.all([models, dome]);
@@ -42,7 +60,7 @@ export function reef(
     const outcrops = shelf(rock, bed.rock);
     const stones = outcrops.map(({ batch }) => batch);
     const beds = hostAnemones(stones);
-    steer = reefObstacles(stones);
+    steer = reefObstacles([...stones, chips]);
     for (const { batch, distant } of outcrops) {
       shade.push(batch);
       solids.push(
@@ -70,6 +88,9 @@ export function reef(
       fan(f, env.screen.value.y);
       const { wetEnd } = bands(f.p);
       bed.draw(f.p, wetEnd);
+      threshold(f.p < 3.27, wetEnd);
+      // Switch coasts only in the unlit part of the basin.
+      shore?.(f.p >= 5, wetEnd);
       residents?.(f);
       feeding?.(f);
       solids.forEach((move) => move(f.p < 4.58, wetEnd));

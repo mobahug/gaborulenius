@@ -99,7 +99,8 @@ export function createStage(
         #ifdef WATER
           contact*=1.-smoothstep(4.,24.,depth);
         #endif
-        vec3 color=photograph(uv,depth)*(1.-contact);
+        vec4 photo=photograph(uv,depth);
+        vec3 color=photo.rgb*(1.-contact);
         vec3 dir=mat3(rotation)*vec3(corner*lens,-1.);
         vec3 view=normalize(dir);
         float reach=depth*length(dir);
@@ -108,7 +109,7 @@ export function createStage(
           if(waterHeight<1.078&&uv.y>waterHeight-.223)
             color=meniscus(color,texture2D(dryFrame,uv).rgb,uv,fraction);
         #else
-          color=atmosphere(color,reach,view,eye,light.x);
+          color=atmosphere(color,reach,view,eye,light.x,1.-photo.a);
           if(sinceSurfacing<3.96)color=beads(color,uv,sinceSurfacing);
         #endif
         gl_FragColor=vec4(color,1.);
@@ -275,6 +276,9 @@ export function createStage(
       renderer.setRenderTarget(target);
       const jobs = [link(zone.scene, camera)];
       if (zone.shore) jobs.push(link(zone.shore, camera));
+      // These rigs are loaded with the ocean but drawn in the sunset scene,
+      // which may already have been compiled before their materials existed.
+      if (wet) jobs.push(link(context.visitors.group, camera));
       renderer.setRenderTarget(null);
       return jobs;
     });

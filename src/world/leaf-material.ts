@@ -64,6 +64,7 @@ export function leafShader(
       `
       uniform mat4 visitorProjection;
       uniform vec3 visitorPosition;
+      uniform vec4 downwash;
       attribute float info;
       varying float maturity;
       varying vec3 vWorld,vTint,vN;
@@ -87,6 +88,17 @@ export function leafShader(
         v.x+=leverage*wind;
         v.y+=.67*leverage*sin(phase+flex*2.2);
         v.z+=leverage*.38*cos(phase+v.y);
+        #if SPECIES>0 && SPECIES!=4
+          // Keep the stem fixed. Loose blades below an open wing tip
+          // bow and fan away from the bird in all three render passes.
+          if(downwash.w>.001&&dark<.5){
+            vec3 relative=v.xyz-downwash.xyz;
+            float plume=1.-smoothstep(.087,1.76,dot(relative.xz,relative.xz));
+            plume*=smoothstep(-2.44,-.54,relative.y)*(1.-smoothstep(-.23,.29,relative.y));
+            float weight=arm*flex*plume*downwash.w;
+            v.xyz+=vec3(.091*relative.x,-.104,.091*relative.z)*weight;
+          }
+        #endif
         #if SPECIES>0
           // Pivot near leaves from their own stems. A hand brushing one
           // side of the path has no effect on the tree line behind it.

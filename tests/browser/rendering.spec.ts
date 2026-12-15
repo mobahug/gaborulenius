@@ -73,6 +73,49 @@ test("a separate renderer draws both habitats while the page owns navigation", a
   await at(page, "neural");
 });
 
+test("the first dolphin breaches without linking shaders at the shore", async ({
+  page,
+}) => {
+  const launched = page.waitForEvent("worker");
+  await page.goto("/");
+  const worker = await launched;
+  const stage = page.locator("canvas.stage");
+  await expect(stage).toBeVisible({ timeout: 15000 });
+  // Start on land so the sunset scene is prepared before the marine rigs.
+  await position(page, 5);
+  await at(page, "skills");
+  await expect(stage).toBeVisible({ timeout: 15000 });
+  await worker.evaluate(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const link = gl.linkProgram;
+    const trace = { elapsed: 0, links: 0 };
+    Reflect.set(self, "sunset", trace);
+    let start: number | undefined;
+    self.addEventListener("message", ({ data }) => {
+      if (data.kind !== "draw") return;
+      const { time, p }: { time: number; p: number } = data.update.frame;
+      if (p < 5.99) return;
+      start ??= time;
+      trace.elapsed = time - start;
+    });
+    gl.linkProgram = function (program) {
+      trace.links++;
+      link.call(this, program);
+    };
+  });
+  await position(page, 6);
+  await at(page, "contact");
+  const trace = () =>
+    worker.evaluate(
+      () => Reflect.get(self, "sunset") as { elapsed: number; links: number },
+    );
+  // Use animation time so the test also covers slower software renderers.
+  await expect
+    .poll(async () => (await trace()).elapsed, { timeout: 12500 })
+    .toBeGreaterThan(2.5);
+  expect((await trace()).links).toBe(0);
+});
+
 test("if a browser blocks worker creation, the original interactive canvas remains available", async ({
   page,
 }) => {

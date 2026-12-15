@@ -20,6 +20,7 @@ import { swifts } from "./swifts";
 import { hangingGarden } from "./hanging";
 import { forest } from "./jungle";
 import { cascades } from "./falls";
+import { fallingLeaves } from "./leaf-fall";
 import { pool } from "./pool";
 import { bridge } from "./bridge";
 import { sky } from "./sky";
@@ -109,6 +110,8 @@ export async function islands(
     const ropes = dusk ? undefined : bridge(scene, env, res, garden);
     await yieldThread();
     const trees = forest(scene, env, res, camera, dusk, garden);
+    const fall =
+      trees.litter && fallingLeaves(scene, trees.litter, env, camera, surface);
     const flyers = trees.sites
       ? birds(scene, env, res, camera, trees.sites)
       : seabirds(scene, env);
@@ -131,7 +134,8 @@ export async function islands(
         // margin below the cut for crests and oblique views.
         const lower = Math.max(0, bands(f.p).dryStart - 0.066);
         stones(true, 1, lower);
-        trees.draw(f, lower);
+        trees.draw(lower);
+        fall?.(f);
         growth?.(true, 1, lower);
         flyers(f);
         if (dusk) visitors.update(f);

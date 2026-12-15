@@ -133,7 +133,7 @@ export async function colonies(
     for (const transform of stone.transforms) {
       const c = base.setFromMatrixPosition(transform);
       const distance = Math.abs(c.x - channel(-c.z));
-      if (c.z > -0.87 || c.z < -21.46 || distance > 7.934) continue;
+      if (c.z > -5.57 || c.z < -21.46 || distance > 7.934) continue;
       const radius = size.setFromMatrixScale(transform).x;
       if (radius < 0.15) continue;
       const attempts = Math.ceil(
@@ -146,7 +146,14 @@ export async function colonies(
         if (n.y < -0.148 || p.y < floor(p.x, -p.z) - 0.046 || p.y > -0.655)
           continue;
         const lateral = Math.abs(p.x - channel(-p.z));
-        if (lateral < 1.163 || lateral > 6.858) continue;
+        // The sheltered side of the arch is sand and rooted grasses.
+        // Colonies first catch on the two seaward shoulders.
+        if (
+          lateral < 1.163 ||
+          lateral > 6.858 ||
+          -p.z < 7.32 + 0.596 * Math.sin(2.93 * p.x) - 0.739 * n.y
+        )
+          continue;
         const r =
           (0.118 + Math.min(1.041, radius) * 0.449) * (0.372 + rand() ** 1.56);
         if (p.y + 1.683 * r > -0.086 || lateral - r < 0.583) continue;

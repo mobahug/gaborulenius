@@ -165,6 +165,20 @@ export function birdFlight(
       wings.material.uniforms.spread.value = spread;
       wings.material.uniforms.drive.value = drive;
       wings.material.uniforms.stroke.value = beat;
+      // The pressure pulse follows the downstroke. It fades as the
+      // wings fold, the bird glides or the visitor leaves this clearing.
+      const gust = env.downwash.value;
+      const distance = camera.position.distanceTo(pivot.position);
+      const strength =
+        spread *
+        drive *
+        (macaw ? 1 : 0.79) *
+        (0.686 - 0.314 * Math.cos(beat - 0.84)) *
+        (1 - smooth(4.81, 8.33, distance));
+      if (strength > gust.w) {
+        const { x, y, z } = pivot.position;
+        gust.set(x, y + 0.293, z, strength);
+      }
       if (!sounded && age > crouch - 0.069) {
         sounded = true;
         if (age < crouch + 0.226 && near)

@@ -1,10 +1,20 @@
-import { spline } from "../lib/math";
+import { smooth, spline } from "../lib/math";
 
 // The eye, step sounds and mesh share the same distance along the trail.
 // Zero metres is the first plank of the suspension bridge.
 export const plankCount = 108;
 export const plankPitch = 0.276;
 export const deckLength = plankCount * plankPitch;
+export const waterY = -5.33;
+
+export function trailX(s: number) {
+  if (s < 0) return 0.546 * Math.sin(-s * 0.431) * smooth(0, 3, -s);
+  return (
+    0.573 * Math.sin((s - deckLength) * 0.431) * smooth(0, 3, s - deckLength)
+  );
+}
+export const walkerX = (s: number, p: number) =>
+  trailX(s) * (1 - smooth(1.86, 2.02, p));
 
 export const trailPath = spline([
   [0, -14.5, 1.63, -0.127, 0.036],

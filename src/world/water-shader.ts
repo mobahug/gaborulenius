@@ -1,3 +1,4 @@
+import { coastalWakeGLSL } from "./coastal-spray";
 import { refractionGLSL } from "./pool-bed";
 import { wavePatchGLSL } from "./wave-patch";
 
@@ -15,8 +16,8 @@ float wake(vec2 q){
 export const waterGLSL =
   refractionGLSL +
   wavePatchGLSL +
+  coastalWakeGLSL +
   `
-      uniform vec4 breakers[4];
       uniform mat4 sceneToMirror;
       uniform sampler2D reflection;
       varying vec3 vWorld;
@@ -42,23 +43,7 @@ export const waterGLSL =
         vec2 gradient=-swellSlope-broad*(.151+.126*shore)-.194*middle;
         float wind=.69+.44*texture2D(swell,coord*.079+vec2(.024,.012)*t).r;
         gradient-=wind*((.223+.146*shore)*detail+(.145+.086*shore)*ripples);
-        // Expanding rings originate at the two points where each
-        // dolphin cuts through the surface, then disperse into swell.
-        if(shore>.5&&p.z< -20.){
-          for(int i=0;i<4;i++){
-            vec4 cut=breakers[i];
-            float age=cut.z;
-            if(age<.0||abs(cut.w)<.01)continue;
-            vec2 d=coord-cut.xy;
-            d.x-=sign(cut.w)*.58*age;
-            d.y*=1.26;
-            float radius=length(d);
-            float edge=radius-age*1.771;
-            float strength=abs(cut.w)*(1.-smoothstep(.0,3.21,age));
-            gradient+=strength*.327*cos(edge*11.)*exp(-abs(edge)*1.62)*d/max(.01,radius);
-            splash+=strength*(1.-smoothstep(.087,.697+age*.534,abs(edge)))*1.172;
-          }
-        }
+        if(shore>.5&&p.z< -20.)coastalWake(coord,gradient,splash);
         gradient*=1.067+.851*splash-.095*shore;
         gradient-=vImpact.yz;
         vec4 agitation=disturbance(coord);
@@ -78,7 +63,12 @@ export const waterGLSL =
         vec4 mirrorClip=sceneToMirror*vec4(reach,1.);
         vec2 uv=mirrorClip.xy/max(.027,mirrorClip.w)*.5+.5;
         vec2 sampleUv=clamp(uv,vec2(.004),vec2(.996));
-        vec3 reflected=texture2D(reflection,sampleUv).rgb;
+        // A wind ripple can span many distant trees in a single pixel.
+        // Filter over that angle, retaining a crisp image on calmer water.
+        vec2 spread=fwidth(sampleUv)*vec2(textureSize(reflection,0));
+        float lod=shore*clamp(log2(max(.1,dot(spread,vec2(.277)))),0.,3.84);
+        vec4 mirror=textureLod(reflection,sampleUv,lod);
+        vec3 reflected=mirror.rgb;
         // The stems meet the water a few centimetres along the ray,
         // well in front of the bank. The mirror stores their coverage in
         // inverse alpha so it filters exactly like the reflected colour.
@@ -86,7 +76,7 @@ export const waterGLSL =
         if(shore<.5&&distanceEye<15.&&p.z< -43.){
           vec4 contact=sceneToMirror*vec4(p+r*.154,1.);
           vec2 closeUV=.5+.5*contact.xy/max(.02,contact.w);
-          vec4 sampleNear=texture2D(reflection,closeUV);
+          vec4 sampleNear=textureLod(reflection,closeUV,0.);
           float border=max(abs(closeUV.x-.5),abs(closeUV.y-.5));
           nearby=(1.-sampleNear.a)*(1.-smoothstep(.48,.5,border));
           nearby*=1.-smoothstep(10.,15.,distanceEye);
@@ -94,7 +84,7 @@ export const waterGLSL =
         }
         float fresnel=.022+.978*pow(1.-grazes,4.76);
         float cosR=sat(dot(r,sun));
-        float spark=pow(cosR,2376.);
+        float spark=pow(cosR,mix(2376.,3757.,shore));
         float sparkle=pow(cosR,171.);
         float shadowing=shadow(p,n);
         float veil=leafLight(p);
@@ -111,6 +101,17 @@ export const waterGLSL =
         color*=1.-.216*nearby;
         vec3 glitter=mix(vec3(1.,.927,.742),vec3(1.,.728,.467),shore);
         color+=glitter*((spark*1.58+sparkle*.126)*(.16+.874*mix(light,1.,shore)));
+        if(shore>.5){
+          float facing=dot(-v.xz,vec2(-sun.z,sun.x));
+          float path=exp(-facing*facing*102.);
+          float breakUp=smoothstep(.41,.736,.5+broad.y+.73*middle.y+detail.x);
+          float shine=path*breakUp*(1.-smoothstep(.071,.436,v.y));
+          color+=vec3(.621,.411,.167)*shine*(.5+.51*wind);
+          // Reflections of the sky on small wavelets between the swells.
+          float skim=pow(1.-sat(grazes+.048),2.);
+          vec3 highSky=mix(vec3(.197,.174,.262),vec3(.394,.324,.397),skim);
+          color=mix(color,highSky,(.083+.177*skim)*mirror.a);
+        }
 
         // Traces of broken foam run up against real shore geometry.
         // Generate the bubbles in world space so they stay attached to
@@ -133,6 +134,9 @@ export const waterGLSL =
           vec3 white=mix(vec3(.817,.966,.951),vec3(.571,.384,.376),shore);
           color=mix(color,white*(.51+.181*fleck+.197*foamField+.264*froth),foam);
         }
-        gl_FragColor=vec4(color,1.);
+        // The inverse alpha of the opaque scene marks the sunset sky
+        // and sea. Solids and spray mask the far-water reconstruction.
+        float land=mirror.a*(1.-smoothstep(41.,60.,distanceEye));
+        gl_FragColor=vec4(color,1.-shore*(1.-land*.741));
       }
 `;
