@@ -31,6 +31,7 @@ export function portfolioDialog(
   close.innerHTML = icon("close");
   close.setAttribute("aria-label", t.buttonClose);
   const screens = gallery(paper, t, reduce);
+  let activeLink: string | undefined;
 
   function updateMotion() {
     const control = paper.querySelector<HTMLElement>(".motion");
@@ -88,6 +89,7 @@ export function portfolioDialog(
   });
 
   function show(id: Panel, current: Stop, job?: string, detail?: string) {
+    activeLink = detail;
     paper.innerHTML = detailBody(t, lang, id, read);
     paper.querySelector("h2")!.id = "detail-title";
     dialog.dataset.view = id;
@@ -130,7 +132,10 @@ export function portfolioDialog(
     screens.reset();
     document.body.removeAttribute("data-dialog");
     paper.innerHTML = "";
-    const detail = detailLink(location.hash.slice(1));
+    // The browser queues close. A newer hash may already be awaiting navigation.
+    const hash = location.hash.slice(1);
+    const detail = hash === activeLink ? detailLink(hash) : undefined;
+    activeLink = undefined;
     if (detail) history.replaceState(null, "", "#" + detail.stop);
     refresh();
   });

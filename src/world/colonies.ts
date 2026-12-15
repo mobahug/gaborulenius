@@ -3,7 +3,7 @@ import { Color, Vector3 } from "three";
 import { Instances } from "./instances";
 import { surfaceSampler } from "./mesh";
 import { random } from "../lib/math";
-import { floor } from "./seabed";
+import { floor } from "./sand";
 import type { hostAnemones } from "./anemones";
 import { channel } from "./sea";
 import type { Shape, Specimen } from "./resources";

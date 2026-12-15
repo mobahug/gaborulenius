@@ -29,7 +29,16 @@ void cover(){
    if(abs(vCover)<1.){
      // Adjacent representations use complementary samples. Occluded
      // layers cannot shine through, even at the middle of a transition.
-     float h=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+     // Randomise the phase per quartet. A fixed gradient leaves bands
+     // through translucent spray after the depth-of-field filter.
+     vec2 pixel=floor(gl_FragCoord.xy);
+     vec2 cell=floor(.5*pixel);
+     vec2 pair=pixel-2.*cell;
+     vec3 key=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
+     key+=dot(key,key.yxz+33.33);
+     vec2 jitter=fract((key.xx+key.yz)*key.zy);
+     float diagonal=abs(pair.x-pair.y);
+     float h=fract(.5*diagonal+.25*pair.y+jitter.x+.153*jitter.y*(pair.x-.5));
      if(vCover>0.?h>=vCover:h<1.+vCover)discard;
    }
  #endif

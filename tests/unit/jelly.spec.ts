@@ -90,3 +90,24 @@ test("a startled jellyfish completes a faster stroke and settles without restart
   expect(clock(one) - clock(quiet)).toBeGreaterThan(0.53);
   expect(one.bells[0].material.uniforms.charge.value).toBeLessThan(0.002);
 });
+test("short-fringed, long-tentacled and spotted bells keep distinct structures through a pulse", () => {
+  const { bells, step } = procession();
+  step(71.766);
+  const forms = new Map<number, number>();
+  const colours = new Set<number>();
+  for (const bell of bells) {
+    const kind = bell.material.uniforms.form.value;
+    const { position } = bell.geometry.attributes;
+    let longest = 0;
+    for (let j = 0; j < position.count; j++) {
+      if (position.getZ(j) === 1) longest = Math.max(longest, position.getY(j));
+    }
+    forms.set(kind, Math.max(forms.get(kind) ?? 0, longest));
+    colours.add(bell.material.uniforms.tint.value);
+  }
+  expect(forms.size).toBe(3);
+  expect(forms.get(0)).toBeGreaterThan(1.11);
+  expect(forms.get(1)).toBeLessThan(0.17);
+  expect(forms.get(2)).toBeLessThan(0.34);
+  expect(colours.size).toBe(bells.length);
+});

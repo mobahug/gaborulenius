@@ -9,6 +9,7 @@ import {
   type Scene,
   Vector3,
 } from "three";
+import { smooth } from "../lib/math";
 import { animalMaterial } from "./animal-material";
 import type { Environment } from "./core";
 import { coverage, detailMix, visibility } from "./detail";
@@ -107,6 +108,7 @@ export function shoal(
       stroke: number,
       bank: number,
       time: number,
+      presence = 1,
     ) {
       body.center.copy(pos);
       body.radius = length * 0.734;
@@ -114,7 +116,10 @@ export function shoal(
       const seen = volume.intersectsSphere(body);
       if (!casts && !seen) return;
       const d = seen ? pos.distanceTo(camera.position) : Infinity;
-      const alpha = visibility(d, small ? 29.81 : 15.23, body.radius);
+      // Fast scrolls can jump the entire steering range in a single frame.
+      const close = smooth(0.617 * length, 1.645 * length, d);
+      const alpha =
+        close * presence * visibility(d, small ? 29.81 : 15.23, body.radius);
       if (!alpha && !casts) return;
       temp.position.copy(pos);
       temp.lookAt(target.copy(pos).add(dir));
@@ -124,7 +129,7 @@ export function shoal(
       seed.setRGB(phase / 6.28, stroke, bank);
       if (casts) caster.append(1);
       if (!alpha) return;
-      const t = far ? detailMix(d, (5.333 * length) / 0.269, length) : 0;
+      const t = far ? detailMix(d, (small ? 16.8 : 18.24) * length, length) : 0;
       if (t < 1) near.append((1 - t) * alpha);
       if (t > 0) far?.append(-t * alpha);
     },

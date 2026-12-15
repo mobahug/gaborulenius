@@ -16,23 +16,36 @@ import {
 } from "three";
 import { detailMix, visibility, coverage } from "./detail";
 
-// The lower part of the view is underwater during a crossing. Adjust the
-// projection used for culling alone, without changing either camera lens.
+// Restrict the projection used by each culling pass to its visible strip.
+// Both worlds keep the original camera lens for the actual draw.
 export function visibleVolume(
   cam: PerspectiveCamera,
   height: number,
   matrix: Matrix4,
   volume: Frustum,
+  bottom = 0,
 ) {
   matrix.copy(cam.projectionMatrix);
-  if (height < 1) {
-    const h = Math.max(height, 0.001);
+  if (height < 1 || bottom > 0) {
+    const h = Math.max(height - bottom, 0.001);
     const m = matrix.elements;
-    for (let i = 1; i < 16; i += 4) m[i] = (m[i] + m[i + 2] * (1 - h)) / h;
+    for (let i = 1; i < 16; i += 4)
+      m[i] = (m[i] + m[i + 2] * (1 - height - bottom)) / h;
   }
   return volume.setFromProjectionMatrix(
     matrix.multiply(cam.matrixWorldInverse),
   );
+}
+
+export type Visibility = (
+  show?: boolean,
+  top?: number,
+  bottom?: number,
+) => void;
+export function passages(draws: Visibility[]): Visibility {
+  return (show, top, bottom) => {
+    for (const draw of draws) draw(show, top, bottom);
+  };
 }
 
 // The camera can move and change a fade without changing which trees
@@ -194,8 +207,9 @@ export class Instances {
       forward = new Vector3();
     let fov = 0,
       aspect = 0,
-      previousHeight = 0;
-    return (show = true, height = 1) => {
+      previousHeight = 0,
+      previousBottom = 0;
+    return (show = true, height = 1, bottom = 0) => {
       stack.visible = show && stack.count > 0;
       if (distant) distant.visible = show && distant.count > 0;
       if (!show) return;
@@ -206,7 +220,8 @@ export class Instances {
         look.dot(forward) > 0.999993 &&
         fov === cam.fov &&
         aspect === cam.aspect &&
-        previousHeight === height
+        previousHeight === height &&
+        previousBottom === bottom
       )
         return;
       eye.copy(cam.position);
@@ -214,7 +229,8 @@ export class Instances {
       fov = cam.fov;
       aspect = cam.aspect;
       previousHeight = height;
-      visibleVolume(cam, height, matrix, frustum);
+      previousBottom = bottom;
+      visibleVolume(cam, height, matrix, frustum, bottom);
       for (let i = 0; i < volumes.length; i++) {
         const bound = volumes[i];
         if (!frustum.intersectsSphere(bound)) continue;

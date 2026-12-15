@@ -1,5 +1,6 @@
 import { coverFragment } from "./detail";
 import {
+  Color,
   Vector3,
   Mesh,
   type Scene,
@@ -8,7 +9,7 @@ import {
 } from "three";
 import type { Resources } from "./resources";
 import {
-  ridge,
+  heightGLSL,
   commonGLSL,
   detailGLSL,
   triplanarGLSL,
@@ -17,30 +18,15 @@ import {
 import { Instances, placeGLSL } from "./instances";
 import { stone, surface } from "./mesh";
 import { channel, seaLighting } from "./sea";
-import { random, smooth } from "../lib/math";
+import { floor, sandBed } from "./sand";
+import { random } from "../lib/math";
 
-export function floor(x: number, s: number) {
-  const gap = Math.abs(x - channel(s));
-  const banks = smooth(1.91, 7.81, gap);
-  const reef = 1 - smooth(16, 27, s);
-  const slope =
-    4.17 + 0.179 * s + 17 * smooth(17, 29, s) + 16 * smooth(25, 44, s);
-  const bump = ridge(x * 0.42, s * 0.435) - 0.48;
-  const shore =
-    reef * banks * (4.32 + 4.49 * bump + 1.68 * Math.cos(s * 0.71 + x * 0.24));
-  const outer =
-    smooth(8, 18, gap) * (2.68 + 12.99 * ridge(x * 0.16, s * 0.082));
-  return Math.min(
-    -1.6,
-    -slope +
-      shore +
-      outer +
-      0.872 * bump +
-      0.028 * Math.sin(x * 10.74 + s * 3.84 + 3.112 * bump),
-  );
-}
-
-function surfaceMaterial(env: Environment, res: Resources, rubble = false) {
+function surfaceMaterial(
+  env: Environment,
+  res: Resources,
+  kind: "rock" | "sand" | "shell" = "sand",
+) {
+  const rubble = kind === "rock";
   const name = rubble ? "reef" : "sand";
   return new ShaderMaterial({
     uniforms: {
@@ -49,24 +35,27 @@ function surfaceMaterial(env: Environment, res: Resources, rubble = false) {
       pieces: { value: res.get("shingle") },
       detail: { value: res.get(name + "-n") },
     },
-    defines: rubble ? { ROCK: 1 } : {},
+    defines: { [kind.toUpperCase()]: 1 },
     vertexShader:
       placeGLSL +
       `
       varying vec3 vW,vN,vShade;
+      varying vec2 coord;
       void main(){
         vec4 v=worldPoint(position);
-        vW=v.xyz;vN=worldNormal(normal);vShade=tint();
+        vW=v.xyz;vN=worldNormal(normal);vShade=tint();coord=uv;
         gl_Position=projectionMatrix*viewMatrix*v;
       }`,
     fragmentShader:
       coverFragment +
       commonGLSL +
+      heightGLSL +
       detailGLSL +
       triplanarGLSL +
       seaLighting +
       `
       varying vec3 vW,vN,vShade;
+      varying vec2 coord;
       uniform sampler2D albedo,detail,pieces;
       void main(){
       cover();
@@ -92,24 +81,37 @@ function surfaceMaterial(env: Environment, res: Resources, rubble = false) {
           tint=mix(tint,vec3(1.39,.49,.536),sponge);
           color=limestone*tint*vShade*(.54+.892*specks);
           n=normalize(n+1.274*ridges);
-          ao=(.751+.226*n.y)*(.74+.43*limestone.g);
+          ao=(.814+.174*n.y)*(.789+.495*limestone.g);
+        #elif defined(SHELL)
+          float grooves=.5+.5*cos(coord.x*75.398);
+          float lines=.5+.5*cos(coord.y*93.+.67*grooves);
+          float edge=smoothstep(.57,1.,coord.y);
+          color=mix(vShade,vec3(1.,.909,.765),edge*.627)*(.68+.25*grooves+.108*lines);
+          n=heightNormal(vW,n,.00041*grooves+.000059*lines);
+          ao=(.631+.314*n.y)*(.534+.466*sin(coord.y*3.14));
         #else
-          float drift=fbm(vW.xz*.87);
-          float bank=abs(vW.x+.77*sin(vW.z*.267)-.46*cos(vW.z*.11));
-          float angle=13.82*vW.x-7.068*vW.z+drift*6.2;
-          angle+=.47*sin(.35*angle+vW.z*3.019);
-          float ridges=sin(angle+.26*sin(angle));
-          float shell=smoothstep(.747,2.52,bank+.372*sin(vW.z*3.72)+1.11*(drift-.55));
-          shell+=.284*smoothstep(.59,.8,fbm(vW.xz*2.52));
-          vec3 sand=texture2D(albedo,st*.749).rgb;
+          float bank=coord.y;
+          float drift=fbm(vW.xz*.883);
+          float angle=coord.x;
+          float ripple=cos(angle)+.193*cos(2.*angle-.761);
+          float lee=smoothstep(.047,.97,-ripple);
+          float rough=fbm(vW.xz*2.52);
+          float tide=smoothstep(.749,2.52,bank+.372*sin(vW.z*3.72)+1.11*(drift-.55));
+          float shell=sat(tide+smoothstep(.535,.816,rough)*(.157+.455*lee));
+          vec3 sand=texture2D(albedo,st*2.15).rgb;
           vec3 grit=texture2D(pieces,st*1.241).rgb;
-          vec3 surface=mix(sand*vec3(1.235,1.279,1.347),grit*vec3(1.16,1.176,1.12),shell);
-          color=surface*(1.021+.153*ridges+.327*(drift-.5));
-          n=normalize(n+vec3(-.25,.0,.129)*cos(angle));
-          n=unpackNormal(vW,n,st*.749,texture2D(detail,st*.749).rgb,.36);
-          float rock=smoothstep(.16,.574,1.-n.y+.225*drift);
-          color=mix(color,grit*vec3(.238,.417,.327),rock);
-          ao=(1.-.492*smoothstep(1.231,3.54,bank))*(.924+.137*drift);
+          // Coarser, heavier fragments settle behind the steep faces.
+          vec3 pale=sand*mix(vec3(1.131,1.151,1.341),vec3(1.491,1.223,1.104),drift);
+          vec3 bed=mix(pale,grit*vec3(1.127,1.135,1.06),shell);
+          float crest=(1.-tide)*(1.-smoothstep(15.,22.,-vW.z));
+          float grain=noise(vW.xz*193.);
+          float small=.5+.5*sin(2.46*angle+3.46*rough+vW.x*3.27);
+          color=bed*(.929+.118*ripple*crest+.299*(drift-.5)+.111*(grain-.5));
+          n=heightNormal(vW,n,(ripple*.0117+.0031*small+.000689*grain)*crest);
+          n=unpackNormal(vW,n,st*2.15,texture2D(detail,st*2.15).rgb,.287+.115*shell);
+          float rock=smoothstep(.187,.667,1.-n.y+.225*drift);
+          color=mix(color,grit*vec3(.29,.443,.361),rock);
+          ao=(1.-.451*smoothstep(1.231,3.54,bank))*(.946+.114*drift-.099*lee*crest);
         #endif
         gl_FragColor=vec4(litWater(color,vW,n,.29,ao),1.);
       }`,
@@ -176,27 +178,72 @@ export function feedingRocks(debris: Instances) {
   return targets;
 }
 
+// Empty valves among the limestone chips. The radial ribs fan out
+// from a small buried hinge into an irregular scalloped lip.
+function valves(
+  material: ShaderMaterial,
+  sample: ReturnType<typeof sandBed>["sample"],
+) {
+  const piece = surface(12, 5, (u, v) => {
+    const a = 2.153 * (u - 0.5),
+      r = 0.056 + 0.944 * v;
+    const radius =
+      r * (0.951 + 0.057 * Math.cos(4 * a) + 0.026 * Math.cos(37 * a));
+    const y =
+      0.562 * Math.pow(Math.sin(Math.PI * v), 0.677) * (1 - 0.741 * a * a);
+    return [
+      Math.sin(a) * radius,
+      y - 0.086,
+      Math.cos(a) * radius - 0.527,
+      u,
+      v,
+    ];
+  });
+  const fragments = new Instances(piece, material);
+  const rand = random(991897);
+  const axis = new Vector3(),
+    spot = new Vector3(),
+    size = new Vector3();
+  for (let i = 0; i < 241; i++) {
+    const s = 1.64 + rand() * 16.93;
+    const x =
+      channel(s) +
+      (rand() > 0.5 ? 1 : -1) * (0.162 + Math.pow(rand(), 0.761) * 1.44);
+    const length = 0.018 + 0.072 * rand() ** 1.812;
+    const k = rand();
+    sample(x, s, spot, axis);
+    fragments.align(
+      spot,
+      axis,
+      size.set(
+        length * (0.437 + 0.281 * rand()),
+        length * (0.19 + 0.222 * rand()),
+        length,
+      ),
+      6.28 * rand(),
+      new Color(0.976, 0.544 + 0.383 * k, 0.318 + 0.395 * k),
+    );
+  }
+  return fragments;
+}
+
 export function seabed(
   scene: Scene,
   env: Environment,
   res: Resources,
   eye: PerspectiveCamera,
 ) {
-  // Spend most of the existing triangles in the shallow channel. The broad
-  // slopes at the edge of the shelf need much less geometric detail.
-  const ground = surface(148, 205, (u, v) => {
-    const across = 2 * u - 1;
-    const along = 1 - v;
-    const x = 28.5 * across * (0.162 + 0.838 * across ** 2);
-    const s = -8 + 71 * along * (0.334 + 0.666 * along ** 2);
-    return [x, floor(x, s), -s, u, v];
-  });
+  const { ground, sample } = sandBed();
   const floorMesh = new Mesh(ground, surfaceMaterial(env, res));
   scene.add(floorMesh);
 
   // Small piles of broken coral collect in the troughs. Use a separate
   // seeded stream so changing their density doesn't move the reef.
-  const rock = surfaceMaterial(env, res, true);
+  const rock = surfaceMaterial(env, res, "rock");
+  const shells = valves(surfaceMaterial(env, res, "shell"), sample);
+  const shine = shells.passage(scene, eye, { maxDistance: 6.847, movement: 0 });
+  const point = new Vector3(),
+    normal = new Vector3();
   const debris = new Instances(stone(4411, 1, 0.856), rock);
   const choose = random(7342);
   for (let i = 0; i < 298; i++) {
@@ -214,9 +261,10 @@ export function seabed(
         ss = s + d * Math.sin(a);
       const r = radius * (j === 0 ? 0.73 : 0.09 + 0.27 * choose());
       const v = (pale ? 1.67 : 0.861) * (0.56 + 0.84 * choose());
+      sample(xx, ss, point, normal);
       debris.put(
         xx,
-        floor(xx, ss) - 0.033 * r,
+        point.y - 0.033 * r,
         -ss,
         r,
         r * (0.27 + 0.336 * choose()),
@@ -231,14 +279,19 @@ export function seabed(
     }
   }
   const grazing = feedingRocks(debris);
-  const scatter = debris.passage(scene, eye, { maxDistance: 15.23 });
+  const scatter = debris.passage(scene, eye, {
+    maxDistance: 13.41,
+    movement: 0,
+  });
   return {
     rock,
     debris,
+    shells,
     grazing,
-    draw(p: number) {
+    draw(p: number, wetEnd: number) {
       floorMesh.visible = p < 4.34;
-      scatter(p < 3.82);
+      scatter(p < 3.82, wetEnd);
+      shine(p < 3.69, wetEnd);
     },
   };
 }

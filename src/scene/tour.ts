@@ -64,6 +64,7 @@ export function navigation(
   const next = hud.querySelector<HTMLAnchorElement>(".onward")!;
   let playing = false,
     time = 0;
+  let inputPending = false;
   let step: { from: number; to: number; duration: number } | undefined;
   function stop() {
     step = undefined;
@@ -72,6 +73,10 @@ export function navigation(
     next.hidden = false;
     stopButton.hidden = true;
     hud.removeAttribute("data-playing");
+  }
+  function takeControl() {
+    inputPending = true;
+    stop();
   }
   function seek(p: number) {
     const anchors = points();
@@ -91,7 +96,7 @@ export function navigation(
     wake();
   }
   function jump(y: number, animated: boolean) {
-    stop();
+    takeControl();
     const anchors = points();
     const from = progress(window.scrollY, anchors);
     const to = progress(y, anchors);
@@ -122,6 +127,7 @@ export function navigation(
     return true;
   }
   function advance(dt: number, ready: boolean) {
+    inputPending = false;
     if (reduce()) {
       stop();
       return;
@@ -138,13 +144,14 @@ export function navigation(
     }
   }
   // The wheel and touch gestures always keep their native scroll behaviour.
-  window.addEventListener("wheel", stop, { passive: true });
+  window.addEventListener("wheel", takeControl, { passive: true });
+  window.addEventListener("touchmove", takeControl, { passive: true });
   window.addEventListener("pointerdown", (event) => {
     if (!(
       event.target instanceof Element &&
       event.target.closest(".audio-toggle,.stop-tour")
     ))
-      stop();
+      takeControl();
   });
   window.addEventListener("keydown", (event) => {
     if (
@@ -152,11 +159,18 @@ export function navigation(
         event.key,
       )
     )
-      stop();
+      takeControl();
   });
   stopButton.onclick = () => {
     stop();
     next.focus({ preventScroll: true });
   };
-  return { play, stop, jump, advance, moving: () => playing || !!step };
+  return {
+    play,
+    stop,
+    jump,
+    advance,
+    moving: () => playing || !!step,
+    inputPending: () => inputPending,
+  };
 }

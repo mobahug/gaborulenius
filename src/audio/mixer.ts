@@ -33,7 +33,7 @@ export function createMixer(ctx: AudioContext) {
   const frog = frogVoices(graph),
     answerBird = birdCalls(graph);
   const { bird, insects, canopyGust, step } = canopyVoices(graph);
-  const { whale, bubbles, splash, breaker } = waterVoices(graph);
+  const { whale, bubbles, splash, breaker, spray, blow } = waterVoices(graph);
   let nextBird = 0,
     nearBird = true,
     nextGust = 0,
@@ -136,8 +136,10 @@ export function createMixer(ctx: AudioContext) {
   }
   let lastEffect = -1,
     lastReply = -6;
-  const effect: PlayEffect = (kind, x) => {
+  const effect: PlayEffect = (kind, x, strength = 1) => {
     const t = ctx.currentTime + 0.008;
+    if (kind === "spray") return spray(t, x, strength);
+    if (kind === "blow") return blow(t, x);
     if (kind === "frog" || kind === "hop" || kind === "land") {
       frog(pan(0.76 * x, dryEffects), t, kind);
       return;

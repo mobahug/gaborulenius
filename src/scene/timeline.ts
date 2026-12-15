@@ -19,6 +19,8 @@ export function birdNote(species: PerchedBird, elapsed: number) {
 }
 type Effect =
   | "drop"
+  | "spray"
+  | "blow"
   | "bubbles"
   | "frog"
   | "hop"
@@ -29,8 +31,20 @@ type Effect =
   | "dolphin"
   | "whale"
   | "calf";
-export type PlayEffect = (kind: Effect, pan: number) => void;
+export type PlayEffect = (kind: Effect, pan: number, strength?: number) => void;
+// The guide waits above the live type until the first gesture. Coordinates
+// are in the camera's -1..1 range, and span is measured in screen heights.
+export interface Guide {
+  x: number;
+  y: number;
+  span: number;
+  roll: number;
+  fold: number;
+  time: number;
+}
+
 export interface Frame {
+  guide?: Guide;
   sound?: PlayEffect;
   p: number; // chapter units; an integer places a stop at its reading position
   time: number;

@@ -21,27 +21,43 @@ export function grazer(site: Vector3, index: number) {
   const phase = index ? 4.8 : 1.75;
   const pos = site.clone(),
     dir = new Vector3();
-  const body = { pos, dir, size, phase, stroke: phase, bank: 0 };
-  let last = -1,
+  const body = { pos, dir, size, phase, stroke: phase, bank: 0, scrape: false };
+  let contact = false,
+    last = -1,
     alarm = 0,
     flee = -10,
     seen = 0,
-    advance = 0;
+    advance = 0,
+    heading = 0;
   return (camera: PerspectiveCamera, f: Frame) => {
     const { time } = f;
-    const dt = last < 0 ? 0 : clamp(time - last, 0, 0.06);
+    const dt =
+      last < 0 || time - last > 0.24 || f.still
+        ? 0
+        : clamp(time - last, 0, 0.06);
     last = time;
     const touch = newPress(f, seen, true);
     seen = f.press ?? 0;
     if (touch && interest(camera, f, pos, 0.132, true) > 0.26) flee = time;
     const caution = f.activity * interest(camera, f, pos, 0.18);
-    const visitor = 1 - smooth(1.09, 2.1, site.distanceTo(camera.position));
+    // The forward half of the feeding loop is about a metre beyond
+    // the rock. Break away before the diver crosses either part of it.
+    const distance = Math.hypot(
+      site.z - 0.464 - camera.position.z,
+      0.64 * (site.y - camera.position.y),
+    );
+    const visitor = 1 - smooth(1.17, 3.08, distance);
     const danger = Math.max(
       0.82 * caution,
       visitor,
       1 - smooth(0.422, 1.63, time - flee),
     );
-    alarm = approach(alarm, danger, dt, danger > alarm ? 7.46 : 2.86);
+    alarm = dt
+      ? Math.max(
+          visitor,
+          approach(alarm, danger, dt, danger > alarm ? 7.46 : 2.86),
+        )
+      : danger;
     advance += dt * alarm * 1.35;
     const t = mod(time + advance - (index ? 48.44 : 42.71), period);
     const angle = Math.PI * 2 * smooth(2.31, period - 0.29, t);
@@ -57,22 +73,50 @@ export function grazer(site: Vector3, index: number) {
       0.916,
       bite,
     );
-    const yaw = angle + 0.491 * alarm;
-    dir.set(
-      side * Math.cos(yaw) * Math.cos(pitch),
-      -Math.sin(pitch),
-      -Math.sin(yaw) * Math.cos(pitch),
-    );
+    const touching = bite > 0.971;
+    body.scrape = touching && !contact && dt > 0 && !f.still;
+    contact = touching;
     const offset = size * mix(0.44, 0.277, bite);
     const rise = mix(
       0.361 - 0.088 * feed + 0.037 * Math.sin(time * 1.904 + phase),
       0.412 * size + 0.004,
       bite,
     );
+    const priorX = pos.x,
+      priorZ = pos.z;
     pos.set(
       site.x + side * (radius * Math.sin(angle) - offset + 0.127 * alarm),
       site.y + rise + 0.212 * alarm,
       site.z - 2 * radius * patrol - 0.172 * alarm,
+    );
+    // Curl into open water beside the outcrop while the diver is in
+    // the channel. The second fish has room only to its right.
+    const escape = visitor * (0.523 + 0.477 * visitor);
+    pos.x =
+      mix(pos.x, index ? 0.627 : 1.425, escape) +
+      side * escape * 0.182 * Math.sin(angle + 0.5);
+    pos.z -= 0.218 * escape * Math.cos(angle);
+    // Turn with the traverse instead of sliding across the channel
+    // broadside. Choose the shorter arc even through a half turn.
+    let yaw = angle + 0.491 * alarm;
+    if (dt) {
+      const vx = (pos.x - priorX) / dt,
+        vz = (pos.z - priorZ) / dt;
+      const speed = Math.hypot(vx, vz);
+      const aim = smooth(0.087, 0.442, speed) * smooth(0, 0.35, visitor);
+      const offset = Math.atan2(-vz, side * vx) - yaw;
+      yaw += aim * Math.atan2(Math.sin(offset), Math.cos(offset));
+      const delta = yaw - heading;
+      heading += clamp(
+        Math.atan2(Math.sin(delta), Math.cos(delta)),
+        -6.14 * dt,
+        6.14 * dt,
+      );
+    } else heading = yaw;
+    dir.set(
+      side * Math.cos(heading) * Math.cos(pitch),
+      -Math.sin(pitch),
+      -Math.sin(heading) * Math.cos(pitch),
     );
     body.stroke =
       (body.stroke + dt * (6.37 - 2.81 * feed + 6.734 * alarm)) % (Math.PI * 2);
@@ -81,12 +125,14 @@ export function grazer(site: Vector3, index: number) {
   };
 }
 
+export type Scrape = (site: Vector3, time: number) => void;
 export function grazers(
   scene: Scene,
   env: Environment,
   camera: PerspectiveCamera,
   skin: Specimen,
   sites: Vector3[],
+  onScrape: Scrape,
 ) {
   const swimmers = sites.map(grazer);
   const batch = shoal(scene, env, camera, skin, "parrotfish", swimmers.length);
@@ -94,8 +140,12 @@ export function grazers(
     const water = frame.p < 3.65 ? bands(frame.p).wetEnd : 0;
     batch.start(water);
     if (!water) return;
-    for (const swim of swimmers) {
-      const { pos, dir, size, phase, stroke, bank } = swim(camera, frame);
+    for (let i = 0; i < swimmers.length; i++) {
+      const { pos, dir, size, phase, stroke, bank, scrape } = swimmers[i](
+        camera,
+        frame,
+      );
+      if (scrape) onScrape(sites[i], frame.time);
       batch.put(pos, dir, size, phase, stroke, bank, frame.time);
     }
     batch.commit();

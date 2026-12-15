@@ -225,3 +225,122 @@ test("when the diver pauses, the ray and both whales still make headway through 
     expect(fast).toBeLessThan(2.23);
   }
 });
+
+test("the adult responds gradually and takes longer to bank than the calf", async () => {
+  const { res } = await rigFixture("humpback");
+  for (const subject of [0, 1]) {
+    const reference = water(),
+      visitor = water();
+    const connect = ({
+      scene,
+      env,
+      camera,
+      swimmers,
+      responses,
+    }: ReturnType<typeof water>) =>
+      humpbacks(scene, res, env, camera, swimmers, responses);
+    const a = connect(reference),
+      b = connect(visitor);
+    const animal = visitor.scene.children[subject];
+    const base = reference.scene.children[subject];
+    const f = frame(43, 4.115);
+    let largest = 0,
+      rush = 0,
+      peak = 0,
+      change = 0,
+      prior = 0;
+    a(f);
+    b(f);
+    visitor.responses.get(animal)!(f);
+    for (let i = 1; i <= 600; i++) {
+      const sample = frame(43 + i / 60, 4.115);
+      a(sample);
+      b(sample);
+      const yaw = animal.quaternion.angleTo(base.quaternion);
+      if (i === 48) rush = yaw;
+      if (yaw > largest) {
+        largest = yaw;
+        peak = i / 60;
+      }
+      change = Math.max(change, Math.abs(yaw - prior));
+      prior = yaw;
+    }
+    expect(peak).toBeGreaterThan(subject ? 1.67 : 2.61);
+    expect(peak).toBeLessThan(subject ? 3.29 : 4.29);
+    expect(largest).toBeGreaterThan(0.142);
+    expect(rush / largest).toBeLessThan(subject ? 0.47 : 0.254);
+    expect(change).toBeLessThan(subject ? 0.0044 : 0.0029);
+    expect(prior).toBeLessThan(0.001);
+  }
+});
+
+test("the adult takes a single mouthful and filters it while the calf keeps swimming", async () => {
+  const { res } = await rigFixture("humpback");
+  const { scene, env, camera, swimmers, responses } = water();
+  const move = humpbacks(scene, res, env, camera, swimmers, responses);
+  const [adult, calf] = scene.children;
+  const jaw = adult.getObjectByName("Mandible")!,
+    throat = adult.getObjectByName("Throat")!;
+  const rest = jaw.quaternion.clone(),
+    closed = throat.position.clone();
+  const young = calf.getObjectByName("Mandible")!;
+  const baseline = young.quaternion.clone();
+  let width = 0,
+    expanded = 0,
+    filtering = false,
+    steps = 0,
+    wasOpen = false,
+    previous = 0,
+    worst = 0;
+  for (let j = 0; j < 20 * 30; j++) {
+    const f = frame(j / 30, 4.039 + 0.053 * Math.sin(j / 70));
+    move(f);
+    const a = jaw.quaternion.angleTo(rest);
+    const size = throat.position.distanceTo(closed);
+    const open = a > 0.213;
+    if (open && !wasOpen) steps++;
+    filtering ||= steps === 1 && a < 0.096 && size > 0.493;
+    width = Math.max(width, a);
+    expanded = Math.max(expanded, size);
+    worst = Math.max(worst, Math.abs(a - previous));
+    wasOpen = open;
+    previous = a;
+    expect(young.quaternion.angleTo(baseline)).toBeLessThan(0.001);
+  }
+  expect(steps).toBe(1);
+  expect(width).toBeGreaterThan(0.56);
+  expect(expanded).toBeGreaterThan(0.71);
+  expect(filtering).toBeTruthy();
+  expect(worst).toBeLessThan(0.04);
+  expect(previous).toBeLessThan(0.001);
+  move({ ...frame(74, 4), still: true });
+  expect(jaw.quaternion.angleTo(rest)).toBeLessThan(0.001);
+});
+test("each whale keeps its own markings and the calf occasionally coasts between faster strokes", async () => {
+  const { res } = await rigFixture("humpback");
+  const { scene, env, camera, swimmers, responses } = water();
+  const move = humpbacks(scene, res, env, camera, swimmers, responses);
+  const [adult, calf] = scene.children;
+  const coat = (m: typeof adult) =>
+    (m.getObjectByProperty("isSkinnedMesh", true) as Mesh)
+      .material as ShaderMaterial;
+  expect(coat(adult).uniforms.fur.value).toBe(coat(calf).uniforms.fur.value);
+  expect(coat(adult).uniforms.individual.value).not.toBe(
+    coat(calf).uniforms.individual.value,
+  );
+  const joints = scene.children.map((m) => m.getObjectByName("Peduncle")!);
+  const rest = joints.map((j) => j.quaternion.clone());
+  let streak = 0,
+    glide = 0,
+    divergence = 0;
+  for (let k = 0; k < 1100; k++) {
+    move(frame(27 + k / 30, 4.067));
+    const a = joints[0].quaternion.angleTo(rest[0]);
+    const b = joints[1].quaternion.angleTo(rest[1]);
+    streak = b < 0.067 ? streak + 1 : 0;
+    glide = Math.max(glide, streak / 30);
+    divergence = Math.max(divergence, Math.abs(a - b));
+  }
+  expect(glide).toBeGreaterThan(1.379);
+  expect(divergence).toBeGreaterThan(0.252);
+});

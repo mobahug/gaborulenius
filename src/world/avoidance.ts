@@ -1,3 +1,4 @@
+import { FinMotion, type Fin } from "./fin-motion";
 import type { Instances } from "./instances";
 import { type Object3D, type Ray, Vector3 } from "three";
 import { clamp, smooth } from "../lib/math";
@@ -24,10 +25,11 @@ interface Hull {
 }
 
 export class Swimmers {
+  readonly fins: FinMotion[] = [];
   private hulls: Hull[] = [];
   private offset = new Vector3();
 
-  segment(body: Object3D, a: Endpoint, b: Endpoint, girth: number) {
+  segment(body: Object3D, a: Endpoint, b: Endpoint, girth: number, wake?: Fin) {
     let hull = this.hulls.find((h) => h.body === body);
     if (!hull) {
       hull = { body, center: new Vector3(), span: 0, parts: [] };
@@ -35,12 +37,14 @@ export class Swimmers {
     }
     const anchor = (p: Endpoint) =>
       p instanceof Vector3 ? { node: body, local: p } : p;
+    const end = new Vector3();
+    if (wake) this.fins.push(new FinMotion(body, end, wake));
     hull.parts.push({
       from: anchor(a),
       to: anchor(b),
       girth,
       start: new Vector3(),
-      end: new Vector3(),
+      end,
       axis: new Vector3(),
       length: 0,
       radius: 0,
@@ -103,14 +107,15 @@ export class Swimmers {
     const alert = impulse ? 0.58 + size * 1.78 : 0;
     for (const { body, center, span, parts } of this.hulls) {
       // Reject a distant animal once, before testing individual fins.
+      const bow = alert * (1 + 0.37 * smooth(0.718, 6.127, span));
       if (
         !body.visible ||
-        point.distanceToSquared(center) > (span + halfLength + alert) ** 2
+        point.distanceToSquared(center) > (span + halfLength + bow) ** 2
       )
         continue;
       for (const h of parts) {
         const margin = h.radius + halfLength;
-        const reach = margin + alert;
+        const reach = margin + bow;
         delta.subVectors(point, h.start);
         if (delta.lengthSq() > (reach + h.length) ** 2) continue;
         delta.addScaledVector(h.axis, -clamp(h.axis.dot(delta), 0, h.length));

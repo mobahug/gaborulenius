@@ -126,11 +126,14 @@ test.describe("touchscreen wildlife and water", () => {
       );
     await expect.poll(voices).toHaveLength(1);
     expect((await voices())[0]).toBeGreaterThan(120);
-    await page.touchscreen.tap(159, 264);
+    // The head comes in from the right as the school passes the nose.
+    // Aim behind the jaw so the same tap reaches it through the lunge.
+    const tapWhale = () => page.touchscreen.tap(245, 266);
+    await tapWhale();
     await expect.poll(voices, { timeout: 2400 }).toHaveLength(2);
     expect((await voices())[1]).toBeLessThan(80);
     await page.waitForTimeout(300);
-    await page.touchscreen.tap(159, 264);
+    await tapWhale();
     await page.waitForTimeout(330);
     expect(await voices()).toHaveLength(2);
   });

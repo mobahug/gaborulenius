@@ -5,13 +5,14 @@ import { mix, random, smooth } from "../lib/math";
 
 import type { Resources } from "./resources";
 import { ridge, type Environment } from "./core";
-import { Instances } from "./instances";
+import { Instances, passages } from "./instances";
 import { stone, surface } from "./mesh";
 import { length } from "./bridge";
 import { trailX, trailY, waterY } from "./route";
 import { mountains } from "./ridges";
 import { stepLitter } from "./litter";
 import { outcrops } from "./outcrops";
+import { spillway } from "./cascade-rocks";
 import { earth } from "./earth";
 
 // s increases towards the falls, so map coordinates are (x, height, -s).
@@ -206,6 +207,7 @@ export async function landscape(
         0.807,
       );
     }
+    spillway(boulders);
     // Rock lips beneath the three falls. The vertical faces end behind
     // the water curtains, leaving a gap for the falling spray.
     for (const [x, s, top, w] of [
@@ -356,7 +358,8 @@ export async function landscape(
   if (!dusk)
     visible.push(stepLitter(scene, env, res, cam, boulders.slice(0, 2)));
   visible.push(outcrops(scene, env, res, cam, dusk, rock, rocks, garden));
-  return () => {
+  const draw = passages(visible);
+  return (visible = true, top = 1, bottom = 0) => {
     // Each index row spans the whole basin. Retire terrain safely behind
     // the camera while keeping the ridgeline and the reflection intact.
     if (!dusk) {
@@ -366,6 +369,6 @@ export async function landscape(
       );
       ground.setDrawRange(0, 6 * 157 * row);
     }
-    visible.forEach((update) => update());
+    draw(visible, top, bottom);
   };
 }

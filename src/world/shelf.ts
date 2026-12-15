@@ -2,7 +2,7 @@ import type { Material } from "three";
 import { Instances } from "./instances";
 import { stone } from "./mesh";
 import { random, smooth } from "../lib/math";
-import { floor } from "./seabed";
+import { floor } from "./sand";
 import { channel } from "./sea";
 import type { Shape } from "./resources";
 

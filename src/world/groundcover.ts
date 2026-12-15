@@ -2,7 +2,7 @@ import type { PerspectiveCamera, Scene } from "three";
 import { random } from "../lib/math";
 import type { Resources } from "./resources";
 import type { Environment } from "./core";
-import { Instances } from "./instances";
+import { Instances, passages, type Visibility } from "./instances";
 import { earth } from "./earth";
 import { leafShader } from "./leaf-material";
 import { trailX } from "./route";
@@ -15,7 +15,7 @@ export function groundcover(
   res: Resources,
   cam: PerspectiveCamera,
 ) {
-  const draws: (() => void)[] = [];
+  const draws: Visibility[] = [];
   res.formation("roots", ([root]) => {
     if (!root) return;
     const batch = new Instances(root.geometry, earth(env, res, "roots", root));
@@ -109,5 +109,5 @@ export function groundcover(
         batch.passage(scene, cam, { maxDistance: 23.4, detail: true }),
       );
   });
-  return () => draws.forEach((draw) => draw());
+  return passages(draws);
 }

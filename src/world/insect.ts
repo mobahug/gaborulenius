@@ -42,10 +42,11 @@ const varyings = `
   varying vec3 vN,vWorld,coat;
   varying float facet;
 `;
-export function chitin(env: Environment) {
+export function chitin(env: Environment, darner = false) {
   return new ShaderMaterial({
     name: "wildlife",
     uniforms: env,
+    defines: darner ? { DARNER: 1 } : {},
     side: DoubleSide,
     vertexColors: true,
     vertexShader:
@@ -56,6 +57,12 @@ export function chitin(env: Environment) {
       uniform float seconds;
       void main(){
         coat=color;
+        #ifdef DARNER
+          float variant=fract(.618034*float(gl_InstanceID));
+          vec3 warm=vec3(color.g*1.31,color.g*.642,color.b*.163);
+          coat=mix(color,warm,smoothstep(.382,.771,variant));
+          coat*=mix(vec3(.96,1.,1.093),vec3(1.03,1.05,.767),variant);
+        #endif
         facet=kind;
         vec3 p=position;
         if(kind>1.5){

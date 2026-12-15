@@ -11,6 +11,8 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
+import { rigFixture } from "./rig-fixture";
+import type { Mesh } from "three";
 import { detailMix, visibility } from "../../src/world/detail";
 import { Instances, visibleVolume } from "../../src/world/instances";
 import { surface, surfaceSampler } from "../../src/world/mesh";
@@ -215,4 +217,62 @@ test("tufts use the transformed rock normal and keep their roots on its surface"
   expect(
     new Vector3(0, 1, 0).transformDirection(m).distanceTo(normal),
   ).toBeLessThan(1e-6);
+});
+
+test("the upper strip discards submerged geometry but keeps shadow casters", () => {
+  const scene = new Scene(),
+    cam = new PerspectiveCamera(66, 0.57, 0.04, 90);
+  const items = new Instances(
+    new BoxGeometry(0.1, 0.1, 0.1),
+    new ShaderMaterial(),
+  );
+  items.put(0, 3, -7, 1, 1, 1, 0);
+  items.put(0, -3, -7, 1, 1, 1, 0);
+  const draw = items.passage(scene, cam, { castOn: 5 });
+  const [visible, casters] = scene.children as InstancedMesh[];
+  draw(true, 1, 0);
+  expect(visible.count).toBe(2);
+  draw(true, 1, 0.6);
+  expect([visible.count, casters.count]).toEqual([1, 2]);
+  expect(visible.instanceMatrix.array[13]).toBe(3);
+  draw(true, 1, 0.98);
+  expect([visible.count, casters.count]).toEqual([0, 2]);
+  draw(true, 1, 0);
+  expect(visible.count).toBe(2);
+});
+
+test("distant reef fish keep the near mesh's coordinate frame with fewer triangles", async () => {
+  const v = new Vector3();
+  for (const name of [
+    "clownfish",
+    "butterflyfish",
+    "idol",
+    "parrotfish",
+  ] as const) {
+    const { asset } = await rigFixture(name);
+    asset.scene.updateMatrixWorld(true);
+    const near = asset.scene.getObjectByName("near") as Mesh;
+    const far = asset.scene.getObjectByName("distant") as Mesh;
+    expect(far, name).toBeDefined();
+    expect(near.matrixWorld.equals(far.matrixWorld)).toBe(true);
+    const bounds = (m: Mesh) => {
+      const { index, attributes } = m.geometry;
+      const lo = new Vector3(Infinity, Infinity, Infinity),
+        hi = lo.clone().negate();
+      for (let i = 0; i < index!.count; i++) {
+        v.fromBufferAttribute(attributes.position, index!.getX(i)).applyMatrix4(
+          m.matrixWorld,
+        );
+        lo.min(v);
+        hi.max(v);
+      }
+      return { lo, hi, count: index!.count };
+    };
+    const a = bounds(near),
+      b = bounds(far);
+    const span = a.hi.z - a.lo.z;
+    expect(b.count / a.count, name).toBeLessThan(0.273);
+    expect(b.lo.distanceTo(a.lo) / span, name).toBeLessThan(0.029);
+    expect(b.hi.distanceTo(a.hi) / span, name).toBeLessThan(0.029);
+  }
 });

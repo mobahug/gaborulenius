@@ -119,12 +119,34 @@ export function earth(
       #ifdef ROOTS
         moss*=.371;
       #endif
+      // Rain and mineral streaks on the exposed walls. Runoff collects
+      // along faults, leaving pale lichen on the drier upward faces.
+      float cliff=(1.-dark)*smoothstep(14.,21.,-p.z);
+      #if defined(FACE) || defined(STONE)
+        if(cliff>0.){
+          float vein=p.y*.905-.094*p.x+.327*patchiness+.054*crust;
+          float fissure=1.-smoothstep(.0,.092,abs(fract(vein)-.5));
+          float seep=noise(p.xz*2.347+vec2(.241,.184)*vein);
+          float runoff=smoothstep(.31,.773,seep+.149*crust);
+          float bed=noise(vec2(vein*4.186,(p.x+p.z)*.722));
+          vec3 sediment=mix(vec3(.781,.839,.859),vec3(1.328,1.239,1.083),bed);
+          sediment*=1.231-.437*fissure-.267*runoff;
+          float stain=smoothstep(.446,.871,.54*bed+.46*crust+.338*n.y);
+          c=mix(c,c*sediment+vec3(.142,.123,.078)*stain,cliff);
+          moss*=1.-cliff*(.246+.432*runoff)*(1.-max(n.y,0.));
+          wet=max(wet,cliff*runoff*.815);
+          relief.y+=cliff*.33*(bed-.5);
+        }
+      #endif
       relief=mix(relief,.77*slopes(coatN,stMoss,weights),moss);
       vec3 normal=normalize(n+.86*(relief-dot(relief,n)*n));
       c=mix(c,green,moss)*vTint;
       c*=.81+.22*patchiness+.096*crust-.265*wet;
       float cavity=sat(.83+.299*n.y+.197*graininess-.19*length(relief));
-      float polish=.16+.72*wet+.164*(1.-moss);
+      float polish=min(.995,.16+.72*wet+.164*(1.-moss));
+      float reflected=cliff*(1.-smoothstep(-5.3,-1.62,p.y))*max(0.,.634-n.y);
+      c+=vec3(.016,.117,.102)*reflected;
+      cavity=min(1.,cavity+.152*cliff);
       gl_FragColor=vec4(directDay(c,normal,p,polish,cavity,.027),1.);
     }`,
   });

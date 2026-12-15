@@ -16,15 +16,12 @@ export const waterGLSL =
   refractionGLSL +
   wavePatchGLSL +
   `
+      uniform vec4 breakers[4];
       uniform mat4 sceneToMirror;
       uniform sampler2D reflection;
       varying vec3 vWorld;
-      float ring(vec2 st,vec2 origin,float w,float t){
-        vec2 delta=st-origin;
-        float d=length(vec2(delta.x*.59,delta.y));
-        float r=.065*sin(8.7*d-4.24*t)+.087*sin(4.14*d-3.98*t);
-        return (1.-smoothstep(.77,5.51,d/w))*(.814+r);
-      }
+      uniform sampler2D foamMap;
+      varying vec4 vImpact;
       void main(){
         vec3 p=vWorld;
         vec2 coord=p.xz;
@@ -32,12 +29,7 @@ export const waterGLSL =
         float distanceEye=distance(cameraPosition,p);
 
         float t=seconds;
-        float splash=0.;
-        if(dark<.5){
-          splash=ring(coord,vec2(5.3,-63.64),1.27,t);
-          splash+=ring(coord,vec2(-5.65,-65.62),.727,t);
-          splash+=ring(coord,vec2(6.78,-22.91),.936,t);
-        }
+        float splash=vImpact.w;
         float shore=dark;
         float rolling=dot(coord,vec2(.394,1.307))-3.66*t;
         float surge=dot(coord,vec2(-1.026,2.447))-5.13*t;
@@ -50,7 +42,25 @@ export const waterGLSL =
         vec2 gradient=-swellSlope-broad*(.151+.126*shore)-.194*middle;
         float wind=.69+.44*texture2D(swell,coord*.079+vec2(.024,.012)*t).r;
         gradient-=wind*((.223+.146*shore)*detail+(.145+.086*shore)*ripples);
-        gradient*=.971+.948*splash;
+        // Expanding rings originate at the two points where each
+        // dolphin cuts through the surface, then disperse into swell.
+        if(shore>.5&&p.z< -20.){
+          for(int i=0;i<4;i++){
+            vec4 cut=breakers[i];
+            float age=cut.z;
+            if(age<.0||abs(cut.w)<.01)continue;
+            vec2 d=coord-cut.xy;
+            d.x-=sign(cut.w)*.58*age;
+            d.y*=1.26;
+            float radius=length(d);
+            float edge=radius-age*1.771;
+            float strength=abs(cut.w)*(1.-smoothstep(.0,3.21,age));
+            gradient+=strength*.327*cos(edge*11.)*exp(-abs(edge)*1.62)*d/max(.01,radius);
+            splash+=strength*(1.-smoothstep(.087,.697+age*.534,abs(edge)))*1.172;
+          }
+        }
+        gradient*=1.067+.851*splash-.095*shore;
+        gradient-=vImpact.yz;
         vec4 agitation=disturbance(coord);
         gradient+=agitation.yz*(1.22-.19*shore)*(1.-smoothstep(.038,.171,length(fwidth(coord))));
         splash+=smoothstep(.35,1.,agitation.w)*.75;
@@ -112,11 +122,16 @@ export const waterGLSL =
           float bubbles=texture2D(swell,foamUV.yx*2.9+gradient*.116).a;
           float fleck=noise(foamUV*18.2);
           float boil=fbm(coord*3.06+detail*.88+vec2(-.26,.59)*t);
+          // Low-pressure foam spreads out in patches, drifting with the current
+          // instead of forming a fixed white disk below the rock.
+          float froth=texture2D(foamMap,foamUV*.253+.068*detail+.047*boil).r;
+          float roll=smoothstep(-.037,.044,vImpact.x);
+          float island=smoothstep(.223,.758,.537*froth+.331*boil+.274*foamField);
           float wash=coast*(.467+.623*foamField+.156*sin(depth*42.-t*3.33));
-          float force=splash*(.74+.716*boil)+wash*(.541+.286*shore);
-          float foam=smoothstep(.625,1.182,force+.244*fleck+.229*bubbles);
+          float force=splash*(.578+.647*island+.547*roll+.43*boil)+wash*(.568+.286*shore);
+          float foam=smoothstep(.591,1.113,force+.232*fleck+.227*bubbles+.143*froth);
           vec3 white=mix(vec3(.817,.966,.951),vec3(.571,.384,.376),shore);
-          color=mix(color,white*(.61+.221*fleck+.203*foamField),foam);
+          color=mix(color,white*(.51+.181*fleck+.197*foamField+.264*froth),foam);
         }
         gl_FragColor=vec4(color,1.);
       }

@@ -4,6 +4,11 @@ import { random } from "../lib/math";
 import type { leaves } from "./leaves";
 import type { Branches } from "./mesh";
 
+// A broad landing lip slopes away from the throat and faces the clearing.
+// The centreline of the petal is level at a pitch of 1.48 radians.
+export const lipSlope = 0.506;
+export const lipHeading = (x: number) => -Math.sign(x) * 0.225;
+
 export function epiphytes(
   set: ReturnType<typeof leaves>,
   branches: Branches,
@@ -115,7 +120,7 @@ export function epiphytes(
     const width = landing ? Math.max(0.052, size * 0.62) : size * 0.429;
     const length = landing ? Math.max(0.046, size * 0.54) : size * 0.4;
     const cup = size * (landing ? 0.24 : 0.597);
-    const tilt = landing ? 1.48 : 1.238;
+    const tilt = landing ? 1.48 + lipSlope : 1.238;
     const roll = landing ? sway * 0.15 : sway;
     if (landing) lip.z += 0.009;
 
@@ -178,13 +183,16 @@ export function epiphytes(
       radii.push(w * (0.019 - 0.011 * k));
       if (j < 4) continue;
       const facing = (j % 2 ? 1 : -1) * (rise ? side : 1);
+      // Leave space for open wings above the landing lip. The end bud
+      // sits one flower depth forward of the adjacent pair of petals.
+      const perch = !rise && j === count + (extension ? 3 : 2);
       const bud = p
         .clone()
         .add(
           point(
             facing * size * 0.548,
             facing * size * 0.61,
-            size * (0.21 + rand() * 0.566),
+            size * (0.21 + rand() * 0.566 + (perch ? 0.512 : 0)),
           ),
         );
       branches.tube([p, bud], [0.01 * w, 0.008 * w], 4, stalk, 1.692, 2);
@@ -192,7 +200,7 @@ export function epiphytes(
         orchid(
           bud,
           size * (0.86 + 0.234 * rand()),
-          opening * side + spread * facing,
+          perch ? lipHeading(bud.x) : opening * side + spread * facing,
           hue,
           !rise,
         ),

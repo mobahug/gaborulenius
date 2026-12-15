@@ -15,7 +15,7 @@ import { MeshoptEncoder } from "meshoptimizer";
 import sharp from "sharp";
 
 const profiles = new Map([
-  ["humpback.glb", { width: 2048, joints: 11 }],
+  ["humpback.glb", { width: 2048, joints: 14 }],
   ["dolphin.glb", { width: 768, joints: 10 }],
   ["turtle.glb", { width: 1024, joints: 12 }],
   ["frog.glb", { width: 512, joints: 17 }],
@@ -42,6 +42,15 @@ if (
   root.listAnimations().length !== 1
 ) {
   throw new Error("Wrong rig or missing animation for " + basename(output));
+}
+if (basename(output) === "humpback.glb") {
+  // Blender reserves COLOR_0 as white when the skin material has no
+  // colour node. Keep the anatomical masks in the first colour channel.
+  const part = root.listMeshes()[0].listPrimitives()[0];
+  const colours = part.getAttribute("COLOR_1") ?? part.getAttribute("COLOR_0");
+  if (!colours || colours.getMinNormalized([])[0] > 0.1)
+    throw new Error("Missing mouth regions");
+  part.setAttribute("COLOR_0", colours).setAttribute("COLOR_1", null);
 }
 for (const material of root.listMaterials()) {
   material.setMetallicRoughnessTexture(null).setOcclusionTexture(null);

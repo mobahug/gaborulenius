@@ -7,6 +7,7 @@ import {
   Texture,
   Mesh,
   ShaderMaterial,
+  Quaternion,
   PerspectiveCamera,
   Raycaster,
   Scene,
@@ -18,6 +19,7 @@ import { birds } from "../../src/world/birds";
 import { forest } from "../../src/world/jungle";
 import { hangingGarden } from "../../src/world/hanging";
 import { Resources } from "../../src/world/resources";
+import { flightSkeleton } from "../../src/world/flight-skeleton";
 import { swifts } from "../../src/world/swifts";
 import { walk } from "../../src/world/route";
 import type { Frame } from "../../src/scene/timeline";
@@ -205,6 +207,50 @@ test("the first morpho can fold its wings in front of the orchid in both orienta
       }
       expect(clear).toBeGreaterThanOrEqual(16);
     }
+  }
+});
+
+test("flower visits turn inward and present the top of both wings when open", () => {
+  const { camera, scene, trees, env, move } = canopy();
+  const wings = scene.getObjectByName("Morpho wings") as InstancedMesh;
+  const pose = new Matrix4(),
+    color = new Color(),
+    point = new Vector3(),
+    head = new Vector3(),
+    normal = new Vector3();
+  camera.aspect = 1.6;
+  for (const [index, bloom] of trees.sites!.perches.entries()) {
+    const p = [0, 0.35, 1.539, 1.717, 1.823][index];
+    const f = {
+      p,
+      time: 0,
+      activity: 0,
+      still: false,
+      pointerX: 0,
+      pointerY: 0,
+    };
+    walk(camera, f, env);
+    let count = 0,
+      angle = 0;
+    let last: Vector3 | undefined;
+    for (let i = 0; i < 60 * 20; i++) {
+      f.time = i / 60;
+      move(f);
+      for (let j = 0; j < wings.count; j++) {
+        wings.getMatrixAt(j, pose);
+        point.set(0, 0, -0.069).applyMatrix4(pose);
+        if (point.distanceTo(bloom) > 0.001) continue;
+        head.set(0, 1, 0).transformDirection(pose);
+        normal.set(0, 0, 1).transformDirection(pose);
+        if (last) angle = Math.max(angle, head.angleTo(last));
+        last = head.clone();
+        wings.getColorAt(j, color);
+        if (color.r > 0.34) continue;
+        if (head.z < -0.65 && head.y > 0.24 && normal.z > 0.3) count++;
+      }
+    }
+    expect(count, "open-wing view at flower " + index).toBeGreaterThan(24);
+    expect(angle, "no turn on planted feet").toBeLessThan(0.12);
   }
 });
 
@@ -782,5 +828,175 @@ test("near passes leave space between each wingtip and the lens, even on a narro
     expect(butterfly, "butterfly").toBeGreaterThan(0.31);
     expect(hummingbird, "hummingbird").toBeGreaterThan(0.31);
     expect(swift, "swift").toBeGreaterThan(0.53);
+  }
+});
+
+test("the large birds launch, bank, glide and reach real bark with their feet", () => {
+  for (const [name, p, mark, toe] of [
+    ["Macaw", 0, [0.1, 0.42, 0.4], [0.063, -0.214, 0.318]],
+    ["Toucan", 1, [0, 0.342, 0.243], [0.103, -0.307, -0.238]],
+  ] as const) {
+    const { scene, env, camera, move, wood } = canopy();
+    camera.aspect = 1.6;
+    const calls: string[] = [];
+    const bird = scene.getObjectByName(name) as Mesh<
+      BufferGeometry,
+      ShaderMaterial
+    >;
+    const frame: Frame = {
+      p,
+      time: 0,
+      still: false,
+      activity: 0,
+      pointerX: 0,
+      pointerY: 0,
+      sound: (kind) => calls.push(kind),
+    };
+    const pose = () => {
+      walk(camera, frame, env);
+      move(frame);
+      scene.updateMatrixWorld(true);
+      return bird.localToWorld(new Vector3(...toe));
+    };
+    const initial = pose(),
+      last = initial.clone();
+    const hit = bird.localToWorld(new Vector3(...mark)).project(camera);
+    Object.assign(frame, { press: 1, hitX: hit.x, hitY: -hit.y, pressTime: 0 });
+    let height = 0,
+      speed = 0,
+      glide = 0,
+      bank = 0,
+      flex = 0,
+      firstWing = Infinity;
+    for (let i = 0; i < 270; i++) {
+      frame.time = i / 60;
+      const foot = pose();
+      speed = Math.max(speed, foot.distanceTo(last));
+      last.copy(foot);
+      height = Math.max(height, foot.y - initial.y);
+      const wings = scene.getObjectByName(name + " flight feathers") as Mesh<
+        BufferGeometry,
+        ShaderMaterial
+      >;
+      if (!wings?.visible) continue;
+      firstWing = Math.min(firstWing, frame.time);
+      bank = Math.max(bank, Math.abs(bird.parent!.rotation.z));
+      if (wings.material.uniforms.drive.value < 0.32) glide++;
+      if (bird.material.uniforms.flight.value > 0.8) flex++;
+    }
+    expect(calls.slice(0, 2)).toEqual([name.toLowerCase(), "takeoff"]);
+    expect(firstWing).toBeGreaterThan(0.46);
+    expect(initial.distanceTo(last)).toBeGreaterThan(6);
+    expect(speed).toBeLessThan(0.179);
+    expect(height).toBeGreaterThan(0.748);
+    expect(flex).toBeGreaterThan(48);
+    expect(bank).toBeGreaterThan(0.184);
+    expect(glide).toBeGreaterThan(7);
+    const ray = new Raycaster(
+      last.clone().add(new Vector3(0, 0.086, 0)),
+      new Vector3(0, -1, 0),
+      0,
+      0.19,
+    );
+    const contact = ray.intersectObject(wood, false)[0];
+    expect(Math.abs((contact?.distance ?? Infinity) - 0.086)).toBeLessThan(
+      0.02,
+    );
+    expect(bird.material.uniforms.flight.value).toBe(0);
+    expect(scene.getObjectByName(name + " flight feathers")?.visible).toBe(
+      false,
+    );
+    // It settles facing the direction of arrival. An airborne circuit
+    // brings it back, with no spin on the toes and no reset at the bend.
+    const rotation = new Quaternion().copy(bird.parent!.quaternion);
+    let largest = 0,
+      returned = false;
+    for (let i = 270; i < 20 * 60; i++) {
+      frame.time = i / 60;
+      const foot = pose();
+      if (i < 11 * 60) expect(foot.distanceTo(last)).toBeLessThan(0.021);
+      largest = Math.max(largest, rotation.angleTo(bird.parent!.quaternion));
+      rotation.copy(bird.parent!.quaternion);
+      if (i > 14 * 60 && foot.distanceTo(initial) < 0.032) returned = true;
+    }
+    expect(returned).toBe(true);
+    expect(largest).toBeLessThan(0.158);
+    frame.still = true;
+    expect(pose().distanceTo(initial)).toBeLessThan(0.033);
+  }
+});
+
+test("the climbing bird folds its toes after push-off and reaches out before touchdown", () => {
+  for (const [name, p, mark] of [
+    ["Macaw", 0, [0.1, 0.42, 0.4]],
+    ["Toucan", 1, [0, 0.342, 0.243]],
+  ] as const) {
+    const { scene, env, camera, move } = canopy();
+    camera.aspect = 1.6;
+    const f: Frame = {
+      p,
+      time: 0,
+      still: false,
+      activity: 0,
+      pointerX: 0,
+      pointerY: 0,
+    };
+    const body = scene.getObjectByName(name) as Mesh<
+      BufferGeometry,
+      ShaderMaterial
+    >;
+    function tick(t: number) {
+      f.time = t;
+      walk(camera, f, env);
+      move(f);
+      return body.material.uniforms.tuck?.value as number;
+    }
+    tick(0);
+    const hit = body.localToWorld(new Vector3(...mark)).project(camera);
+    Object.assign(f, { press: 11, pressTime: 0, hitX: hit.x, hitY: -hit.y });
+    const push = 0.682 + 0.226;
+    const contact = push + (name === "Macaw" ? 1.743 : 1.627);
+    expect(tick(0)).toBe(0);
+    expect(tick(push)).toBe(0);
+    expect(tick(push + 0.11)).toBeGreaterThan(0.31);
+    expect(tick(push + 0.229)).toBe(1);
+    expect(tick(contact - 0.187)).toBe(1);
+    const reaching = tick(contact - 0.087);
+    expect(reaching).toBeGreaterThan(0.1);
+    expect(reaching).toBeLessThan(0.87);
+    expect(tick(contact)).toBe(0);
+  }
+});
+
+test("the elbow and wrist remain connected through the stroke and the landing flare", () => {
+  for (const macaw of [false, true]) {
+    const joints = [
+      new Vector3(0.326, 0.148, 0.061),
+      new Vector3(0.578, 0.151, 0.197),
+      new Vector3(0.782, 0.125, 0.129),
+    ];
+    const { bones, pose } = flightSkeleton(macaw);
+    const p = new Vector3(),
+      q = new Vector3(),
+      tip = new Vector3(1.09, 0.04, -0.093);
+    let far = 0,
+      close = Infinity,
+      gap = 0;
+    for (let j = 0; j < 90; j++) {
+      pose((j / 90) * Math.PI * 2, 1, 1, 0);
+      const span = p.copy(tip).applyMatrix4(bones[3]).x;
+      far = Math.max(far, span);
+      close = Math.min(close, span);
+      for (const open of [0, 0.45, 0.75, 1]) {
+        pose((j / 90) * Math.PI * 2, 1, open, 1 - open);
+        for (const [i, joint] of joints.entries()) {
+          p.copy(joint).applyMatrix4(bones[i]);
+          q.copy(joint).applyMatrix4(bones[i + 1]);
+          gap = Math.max(gap, p.distanceTo(q));
+        }
+      }
+    }
+    expect(gap).toBeLessThan(0.00001);
+    expect(far - close).toBeGreaterThan(0.177);
   }
 });

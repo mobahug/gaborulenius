@@ -84,7 +84,7 @@ export function dragonflies(
     { at: new Vector3(-0.473, waterY + 0.319, -51.775), span: 0.146 },
     { at: new Vector3(0.367, waterY + 0.453, -54.39), span: 0.169 },
   ];
-  const body = new InstancedMesh(darner(), chitin(env), bases.length);
+  const body = new InstancedMesh(darner(), chitin(env, true), bases.length);
   body.name = "Dragonflies";
   const shape = surface(6, 13, (u, v) => {
     const chord = Math.sin(Math.PI * (0.057 + v * 0.94)) ** 0.683;
@@ -115,12 +115,14 @@ export function dragonflies(
         `
       attribute float flight;
       varying vec2 coord;
-      varying float flash;
+      varying float flash,warm;
       void main(){
         float index=float(gl_InstanceID);
         float s=mod(index,2.)<.5?-1.:1.;
         float back=mod(floor(index*.5),2.);
-        float t=seconds*71.+floor(index*.25)*3.63+back*1.387;
+        float variant=fract(.618034*floor(index*.25));
+        warm=smoothstep(.382,.771,variant);
+        float t=seconds*(68.+6.21*variant)+floor(index*.25)*3.63+back*1.387;
         float a=mix(.07+.023*sin(seconds*2.7+back),.532*sin(t-uv.y*.394)+.121,flight);
         vec3 p=vec3(s*position.x*cos(a),.044+position.y+position.x*sin(a),.157+position.z+position.x*(.39-.56*back)-back*.234);
         flash=.54+.417*cos(a*3.);
@@ -132,7 +134,7 @@ export function dragonflies(
         commonGLSL +
         `
       varying vec2 coord;
-      varying float flash;
+      varying float flash,warm;
       uniform bool baking;
       void main(){
         float vein=abs(sin(coord.x*15.+.485*sin(coord.y*86.)+coord.y*3.1));
@@ -146,7 +148,9 @@ export function dragonflies(
           return;
         }
         vec3 c=mix(vec3(.16,.967,.921),vec3(.928,.996,.82),flash);
-        gl_FragColor=vec4(mix(c,vec3(.028,.176,.198),band),(.112+.237*flash+.097*lines+.261*band)*smoothstep(.035,.138,coord.y));
+        float wingTint=warm*(1.-smoothstep(.111,.57,coord.y));
+        c=mix(c,vec3(.886,.427,.068),.773*wingTint);
+        gl_FragColor=vec4(mix(c,vec3(.028,.106,.133),band),(.104+.201*flash+.097*lines+.261*band+.305*wingTint)*smoothstep(.035,.138,coord.y));
       }
     `,
     }),
@@ -281,14 +285,24 @@ export function seabirds(scene: Scene, env: Environment) {
   const object = new Object3D();
   return ({ time }: Frame) => {
     for (let i = 0; i < flock.count; i++) {
-      const a = time * 0.148 + 0.085 * i + 0.049 * Math.sin(i * 3.411) + 1.281;
+      const trail = i >= 5;
+      const a =
+        time * (trail ? 0.192 : 0.148) +
+        (trail ? 3.11 : 1.281) +
+        0.096 * i +
+        0.049 * Math.sin(i * 3.411);
       const spread = i % 2 ? -1 : 1;
       object.position.set(
         19.73 * Math.cos(a) - 1.174,
-        waterY + 5.443 + 0.76 * Math.sin(a * 5.261 + i) + 0.349 * spread * i,
+        waterY +
+          (trail ? 2.447 : 5.443) +
+          0.76 * Math.sin(a * 5.261 + i) +
+          0.349 * spread * i,
         -38.24 + 9.4 * Math.sin(a) + 0.549 * spread * i,
       );
-      object.scale.setScalar(1.34 + 0.232 * Math.sin(1.713 * i));
+      object.scale.setScalar(
+        (trail ? 1.079 : 1.34) + 0.232 * Math.sin(1.713 * i),
+      );
       const vx = -19.73 * Math.sin(a),
         vz = 9.4 * Math.cos(a);
       const vy = 0.76 * 5.261 * Math.cos(a * 5.261 + i);

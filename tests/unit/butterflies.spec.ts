@@ -254,3 +254,83 @@ test("winged insects each have two curved compound eyes with outward normals", (
     expect(Math.min(...samples)).toBeGreaterThan(18);
   }
 });
+
+test("the loading butterfly enters at the title's screen position and lands on the orchid", () => {
+  const flower = new Vector3(0.7601, 3.1961, 12.3867);
+  for (const aspect of [390 / 844, 1.67]) {
+    const { f, move, bodies, camera, at } = flight(aspect, [flower]);
+    const count = bodies.count;
+    f.guide = {
+      time: Infinity,
+      x: -0.22,
+      y: 0.217,
+      span: 0.115,
+      roll: 0.18,
+      fold: 0.156,
+    };
+    move(10);
+    expect(bodies.count).toBe(count - 1);
+    f.guide.time = 11;
+    let last = new Vector3(),
+      maxStep = 0,
+      turn = 0;
+    let previous = new Vector3();
+    for (let i = 0; i < 195; i++) {
+      move(11 + i / 60);
+      const wing = at(count - 1);
+      if (!i) {
+        const screen = wing.position.clone().project(camera);
+        expect(screen.x).toBeCloseTo(f.guide.x, 4);
+        expect(screen.y).toBeCloseTo(f.guide.y, 4);
+        expect(
+          wing.dorsal.dot(
+            camera.position.clone().sub(wing.position).normalize(),
+          ),
+        ).toBeGreaterThan(0.85);
+        expect(wing.fold).toBeCloseTo(f.guide.fold, 4);
+      } else {
+        maxStep = Math.max(maxStep, last.distanceTo(wing.position));
+        turn = Math.max(turn, previous.angleTo(wing.head));
+      }
+      last.copy(wing.position);
+      previous.copy(wing.head);
+    }
+    expect(maxStep).toBeLessThan(0.069);
+    expect(turn).toBeLessThan(0.122);
+    expect(last.distanceTo(flower)).toBeLessThan(0.016);
+    expect(bodies.count).toBe(count);
+  }
+});
+
+test("scrolling during the handoff does not delete the insect or pass it through the lens", () => {
+  for (const aspect of [0.46, 1.777]) {
+    const { f, move, bodies, camera, at } = flight(aspect, [
+      new Vector3(0.76, 3.196, 12.387),
+    ]);
+    const count = bodies.count;
+    f.guide = {
+      time: 0,
+      x: -0.386,
+      y: 0.169,
+      span: 0.106,
+      roll: 0.072,
+      fold: 1.034,
+    };
+    let minDepth = 100,
+      lastX = f.guide.x;
+    for (let i = 0; i < 104; i++) {
+      f.p = (0.29 * i) / 104;
+      move(i / 60);
+      const v = at(bodies.count - 1);
+      if (!i) expect(v.fold).toBeCloseTo(f.guide.fold, 4);
+      const screen = v.position.clone().project(camera);
+      minDepth = Math.min(minDepth, v.position.distanceTo(camera.position));
+      if (i < 22) expect(Math.abs(screen.x - lastX)).toBeLessThan(0.113);
+      lastX = screen.x;
+    }
+    expect(bodies.count).toBeGreaterThan(0);
+    expect(count).toBeGreaterThan(1);
+    expect(minDepth).toBeGreaterThan(0.761);
+    expect(lastX).toBeGreaterThan(1.09);
+  }
+});

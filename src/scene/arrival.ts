@@ -1,71 +1,6 @@
 import type { Messages } from "../content/messages";
-import { mix, smooth } from "../lib/math";
-
-// The same morpho as the forest lands on the last letter of the first
-// name. Measure the live type so wrapping, zoom and portrait layouts agree.
-function land(flyer: HTMLElement, name: HTMLElement) {
-  const title = name.firstChild;
-  const last = title?.textContent?.indexOf(" ") ?? -1;
-  if (!title || last < 1) return;
-  const range = new Range();
-  range.setStart(title, last - 1);
-  range.setEnd(title, last);
-  const perch = range.getBoundingClientRect();
-  const start = flyer.getBoundingClientRect();
-  const x = perch.right - perch.width * 0.38 - start.left - start.width * 0.5;
-  const y = perch.top + 0.242 * perch.height - start.top - start.height * 0.5;
-  const size = Math.max(
-    0.31,
-    Math.min(0.61, (perch.height * 0.356) / start.width),
-  );
-  // Sample a continuous arc so banking through a bend doesn't brake
-  // to a stop. Only the perch holds the wings in one place.
-  const path: Keyframe[] = [];
-  const pose = (
-    x: number,
-    y: number,
-    scale: number,
-    roll: number,
-    offset: number,
-    opacity = 1,
-  ) => {
-    path.push({
-      transform: `translate(${x}px,${y}px) scale(${scale}) rotate(${roll}deg)`,
-      offset,
-      opacity,
-    });
-  };
-  const arc = Math.min(56, innerWidth * 0.088);
-  for (let i = 0; i <= 24; i++) {
-    const u = i / 24,
-      blend = smooth(0, 1, u);
-    const bend = Math.sin(Math.PI * u);
-    pose(
-      x * blend + arc * Math.sin(2 * Math.PI * u) * bend,
-      y * blend - arc * 0.718 * bend * bend,
-      mix(1, size, blend),
-      -9 * blend + 27 * Math.sin(2 * Math.PI * u) * bend,
-      0.36 * u,
-    );
-  }
-  for (let i = 0; i <= 30; i++) {
-    const u = i / 30,
-      flight = u * u;
-    const bank = Math.sin(Math.PI * u);
-    pose(
-      x + innerWidth * 0.188 * flight - 0.92 * arc * bank * bank,
-      y - innerHeight * 0.285 * flight - arc * 0.59 * bank * bank,
-      size * (1 - 0.83 * flight),
-      -9 + 53 * bank - 38 * Math.sin(2 * Math.PI * u),
-      0.586 + 0.414 * u,
-      1 - smooth(0.707, 1, u),
-    );
-  }
-  // Increase the wing tempo without resetting the current wing angle.
-  for (const wing of flyer.querySelectorAll("i"))
-    for (const beat of wing.getAnimations()) beat.updatePlaybackRate(2.15);
-  return flyer.animate(path, { duration: 3120, fill: "forwards" });
-}
+import type { Frame, Guide } from "./timeline";
+import { landOnName } from "./letter";
 
 export function arrival(t: Messages) {
   const root = document.documentElement;
@@ -77,14 +12,29 @@ export function arrival(t: Messages) {
   const meter = layer.querySelector<SVGElement>('[role="progressbar"]')!;
   const button = layer.querySelector<HTMLButtonElement>("button")!;
   const morpho = layer.querySelector<HTMLElement>(".morpho")!;
+  const wing = morpho.querySelector("i")!;
+  const name = document.querySelector<HTMLElement>(".display-name")!;
   meter.setAttribute("aria-label", t.loadingJourney);
   button.textContent = t.skipIntro;
   const events = new AbortController();
   const options = { signal: events.signal, passive: true };
   const media = matchMedia("(prefers-reduced-motion: reduce)");
+  // Infinity reserves the first flower until the transfer frame.
+  const guide: Guide = {
+    x: 0,
+    y: 0,
+    span: 0,
+    roll: 0,
+    fold: 0,
+    time: Infinity,
+  };
+  const letter = Math.floor(Math.random() * 5);
   let flight: Animation | undefined;
-  let entering = false;
+  let entered = false,
+    requested = false;
+  let readyAt = Infinity;
   const limit = window.setTimeout(dismiss, 11000);
+
   function dismiss() {
     events.abort();
     clearTimeout(limit);
@@ -92,39 +42,102 @@ export function arrival(t: Messages) {
     layer.remove();
     root.classList.remove("arriving");
   }
-  // Visitors can continue immediately with the still cover.
-  for (const event of ["keydown", "wheel", "pointerdown", "hashchange"])
-    window.addEventListener(event, dismiss, options);
-  media.addEventListener("change", dismiss, options);
-  button.addEventListener("click", dismiss, options);
   function progress(value: number) {
-    if (!layer.isConnected) return;
+    if (!layer.isConnected || entered) return;
     const percent = Math.round(value * 100);
     meter.setAttribute("aria-valuenow", String(percent));
     meter.style.setProperty("--remaining", String(100 - percent));
   }
-  function reveal() {
-    if (entering || !layer.isConnected) return;
-    entering = true;
+
+  function land(immediate = false) {
+    flight?.cancel();
+    flight = landOnName(morpho, name, letter, immediate);
+    flight.onfinish = () => layer.classList.add("perched");
+  }
+
+  function enter() {
+    if (!layer.isConnected || entered) return;
     progress(1);
-    // The canvas already contains a complete frame before this fade begins.
+    entered = true;
     layer.classList.add("landing");
+    root.classList.remove("arriving");
     button.hidden = true;
     meter.setAttribute("aria-hidden", "true");
-    const name = document.querySelector<HTMLElement>(".display-name");
-    if (name && scrollY < 20 && root.classList.contains("arriving"))
-      flight = land(morpho, name);
-    if (flight) {
-      flight.onfinish = dismiss;
-      window.addEventListener("resize", dismiss, options);
-      window.addEventListener(
-        "scroll",
-        () => {
-          if (scrollY > innerHeight * 0.19) dismiss();
-        },
-        options,
-      );
-    } else window.setTimeout(dismiss, 690);
+    land();
+    window.addEventListener("resize", () => land(true), options);
+    window.addEventListener("pointermove", move, options);
+    void document.fonts.ready.then(() => {
+      if (layer.isConnected && layer.classList.contains("perched")) land(true);
+    });
   }
-  return { progress, reveal, dismiss };
+  // Visitors can still go straight to the cover on a slow connection.
+  // On the normal path the first WebGL frame is ready before the fade.
+  function move() {
+    requested = true;
+    enter();
+  }
+  function reveal(time: number) {
+    if (!layer.isConnected) return;
+    clearTimeout(limit);
+    readyAt = time;
+    enter();
+  }
+
+  function transfer(frame: Frame) {
+    if (!layer.isConnected) {
+      if (frame.guide === guide && guide.time === Infinity) delete frame.guide;
+      return;
+    }
+    if (frame.still) {
+      dismiss();
+      delete frame.guide;
+      return;
+    }
+    frame.guide = guide;
+    if (!entered || (!requested && frame.p < 0.003)) return;
+    // Never cut the canopy fade short on an early swipe. Someone
+    // who stays near the opening sees the full flight to the letter.
+    if (frame.time - readyAt < (frame.p < 0.028 ? 1.53 : 0.64)) return;
+    // Sample the current transform even if someone scrolls halfway through
+    // the arc. Replace the DOM wings in the same frame the mesh appears.
+    const rect = morpho.getBoundingClientRect();
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(morpho).transform);
+    guide.x = (rect.left * 2 + rect.width) / innerWidth - 1;
+    guide.y = 1 - (rect.top * 2 + rect.height) / innerHeight;
+    guide.span =
+      (2 * morpho.offsetWidth * Math.hypot(matrix.a, matrix.b)) / innerHeight;
+    guide.roll = -Math.atan2(matrix.b, matrix.a);
+    const hinge = new DOMMatrixReadOnly(getComputedStyle(wing).transform);
+    guide.fold = Math.atan2(-hinge.m13, hinge.m11);
+    guide.time = frame.time;
+    dismiss();
+  }
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (event.target !== button) move();
+    },
+    options,
+  );
+  for (const event of ["wheel", "hashchange"])
+    window.addEventListener(event, move, options);
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (scrollY > 0) move();
+    },
+    options,
+  );
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key === "Escape" || (!entered && event.key === "Tab"))
+        dismiss();
+      else if (!event.metaKey && !event.ctrlKey && !event.altKey) move();
+    },
+    options,
+  );
+  media.addEventListener("change", dismiss, options);
+  button.addEventListener("click", dismiss, options);
+  return { progress, reveal, dismiss, transfer };
 }

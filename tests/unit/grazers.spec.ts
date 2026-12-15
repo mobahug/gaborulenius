@@ -2,7 +2,8 @@ import { test, expect } from "@playwright/test";
 import { MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
 import { Instances } from "../../src/world/instances";
 import { stone } from "../../src/world/mesh";
-import { feedingRocks, floor } from "../../src/world/seabed";
+import { feedingRocks } from "../../src/world/seabed";
+import { floor } from "../../src/world/sand";
 import { grazer } from "../../src/world/grazers";
 import { dive } from "../../src/world/sea";
 import { environment } from "../../src/world/core";
@@ -90,4 +91,65 @@ test("pressing near a feeding fish interrupts the bite and it resumes grazing", 
   }
   expect(lift).toBeGreaterThan(0.13);
   expect(returning).toBe(true);
+});
+
+test("each grazing fish leaves the path clear as the diver swims by, even mid-bite", () => {
+  const { sites, camera, f } = setup(),
+    env = environment();
+  let closest = Infinity,
+    speed = 0,
+    turn = 0;
+  for (const [k, site] of sites.entries()) {
+    for (let offset = 0; offset < 11; offset += 1.392) {
+      const swim = grazer(site, k);
+      const previous = new Vector3(),
+        facing = new Vector3();
+      for (let j = 0; j <= 540; j++) {
+        f.p = 2.856 + j / 750;
+        f.time = 41 + offset + j / 60;
+        dive(camera, f, env);
+        const { pos, dir } = swim(camera, f);
+        closest = Math.min(closest, pos.distanceTo(camera.position));
+        if (j > 0) {
+          speed = Math.max(speed, pos.distanceTo(previous));
+          turn = Math.max(turn, dir.angleTo(facing));
+        }
+        previous.copy(pos);
+        facing.copy(dir);
+      }
+    }
+  }
+  expect(closest).toBeGreaterThan(0.803);
+  expect(speed).toBeLessThan(0.043);
+  expect(turn).toBeLessThan(0.164);
+});
+
+test("a scrape only loosens sediment when the beak reaches the rock", () => {
+  const { camera, sites, f } = setup();
+  camera.position.set(0, -2, -4);
+  for (const [k, site] of sites.entries()) {
+    const swim = grazer(site, k);
+    let scrapes = 0;
+    for (let i = 0; i < 570; i++) {
+      const body = swim(camera, { ...f, time: (k ? 48.44 : 42.71) + i / 60 });
+      if (!body.scrape) continue;
+      const tip = body.pos.clone().addScaledVector(body.dir, 0.495 * body.size);
+      tip.y -= 0.034 * body.size * Math.hypot(body.dir.x, body.dir.z);
+      expect(tip.distanceTo(site)).toBeLessThan(0.026);
+      scrapes++;
+    }
+    expect(scrapes).toBe(k ? 2 : 3);
+  }
+});
+
+test("priming the underwater shaders cannot startle a grazing fish", () => {
+  const { camera, f, sites } = setup();
+  const cold = grazer(sites[0], 0),
+    primed = grazer(sites[0], 0);
+  primed(camera, { ...f, p: 3.26, time: 0, still: true });
+  const nearby = { ...f, p: 2.941, time: 43.26 };
+  dive(camera, nearby, environment());
+  expect(
+    primed(camera, nearby).pos.distanceTo(cold(camera, nearby).pos),
+  ).toBeLessThan(0.0001);
 });

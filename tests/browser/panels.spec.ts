@@ -114,6 +114,28 @@ test("a slow Explorer screenshot keeps both arrows and the old image steady when
   expect(await frame()).toEqual(first);
 });
 
+test("closing a panel cannot replace a newer deep link while navigation is pending", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#timeline");
+  const panel = page.getByRole("dialog");
+  await expect(panel).toHaveAttribute("data-view", "timeline");
+  await panel.evaluate((el) => {
+    // Queue a real hashchange just before the old close handler runs.
+    el.addEventListener("close", () => (location.hash = "tools"), {
+      capture: true,
+      once: true,
+    });
+    (el as HTMLDialogElement).close();
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-stop", "skills");
+  expect(new URL(page.url()).hash).toBe("#tools");
+  await expect(panel).toHaveAttribute("data-view", "tools");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/#skills$/);
+});
+
 test("reading panels follow the habitat and the short portfolio keeps warm paper", async ({
   page,
 }) => {

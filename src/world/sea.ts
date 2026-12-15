@@ -139,6 +139,9 @@ vec3 litWater(vec3 color,vec3 p,vec3 n,float shine,float occlusion,vec3 shape){
       // between the slate back and the contour against the sun.
       light+=vec3(.06,.13,.166)*smoothstep(.0,.551,shape.y)*daylight*(.181+.819*clear);
       rim*=1.24;
+      // Diffuse bounce from the water column lifts the white ventral
+      // pleats without projecting shafts or patterns onto the belly.
+      light+=color*vec3(.105,.156,.186)*daylight*(1.-smoothstep(-.75,.41,shape.y));
     #elif defined(MANTA)
       // Skylight stretches over the wet leading edges as they turn.
       float back=smoothstep(.015,.71,shape.y);

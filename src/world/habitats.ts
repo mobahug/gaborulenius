@@ -3,13 +3,17 @@ import type { Frame } from "../scene/timeline";
 import type { Environment } from "./core";
 import type { Resources } from "./resources";
 import { ceiling, dive } from "./sea";
+import { wake } from "./wake";
 import { marineLife } from "./fauna";
 import { medusae } from "./jelly";
 import { caustics } from "./caustics";
 import { bubbles } from "./bubbles";
 import { motes, seaCurrent } from "./drift";
 import { bakeReefLight, swimmerShadows } from "./reef-light";
+import type { Visibility } from "./instances";
+import { bands } from "./waterline";
 import { reef } from "./reef";
+import type { surfaceVisitors } from "./surfacing";
 import { birds } from "./birds";
 import { dragonflies, seabirds } from "./fliers";
 import { swifts } from "./swifts";
@@ -25,6 +29,7 @@ import { landscape } from "./terrain";
 import { yieldThread } from "./loading";
 
 interface Context {
+  visitors: ReturnType<typeof surfaceVisitors>;
   env: Environment;
   renderer: WebGLRenderer;
   camera: PerspectiveCamera;
@@ -40,20 +45,22 @@ export interface Habitat {
 }
 
 export async function ocean(
-  { env, camera, renderer }: Context,
+  { env, camera, renderer, visitors }: Context,
   res: Resources,
 ): Promise<Habitat> {
   const scene = new Scene();
   const focus = caustics(renderer, env);
   ceiling(scene, env);
   await yieldThread();
-  const habitat = reef(scene, env, res, camera);
+  const current = seaCurrent();
+  const disturbance = wake(scene, env, camera, current.offset);
+  const habitat = reef(scene, env, res, camera, disturbance.scrape);
   await yieldThread();
   const bodyShadows = swimmerShadows(renderer, env, scene);
   const fauna = marineLife(scene, res, env, camera, habitat.avoid);
   await yieldThread();
+  visitors.load(res);
   const jelly = medusae(scene, camera);
-  const current = seaCurrent();
   const air = bubbles(scene, camera, current.offset);
   motes(scene, env, current.offset);
   return {
@@ -68,11 +75,12 @@ export async function ocean(
       dive(camera, f, env);
       bodyShadows.aim(camera.position);
       if (env.dark.value < 0.998) focus.draw();
+      current.carry(f);
       habitat.draw(f);
-      const outlet = fauna(f);
+      const outlet = fauna.move(f);
+      disturbance.draw(f, fauna.fins);
       bodyShadows.draw();
       jelly(f);
-      current.carry(f);
       air(f, env.screen.value.x, env.screen.value.y, outlet);
       return scene;
     },
@@ -80,7 +88,7 @@ export async function ocean(
 }
 
 export async function islands(
-  { env, camera, renderer }: Context,
+  { env, camera, renderer, visitors }: Context,
   res: Resources,
 ): Promise<Habitat> {
   const sunMap = shadows(renderer, env);
@@ -103,8 +111,9 @@ export async function islands(
     const flyers = trees.sites
       ? birds(scene, env, res, camera, trees.sites)
       : seabirds(scene, env);
-    let growth: (() => void) | undefined;
+    let growth: Visibility | undefined;
     let light: () => void;
+    if (dusk) scene.add(visitors.group);
     sky(scene, env, res, dusk);
     motes(scene, env);
     return {
@@ -117,10 +126,14 @@ export async function islands(
         walk(camera, f, env);
         ropes?.(-camera.position.z);
         falls?.(-camera.position.z);
-        stones();
-        trees.draw(f);
-        growth?.();
+        // The reflection looks up at the same banks. Keep an extra
+        // margin below the cut for crests and oblique views.
+        const lower = Math.max(0, bands(f.p).dryStart - 0.066);
+        stones(true, 1, lower);
+        trees.draw(f, lower);
+        growth?.(true, 1, lower);
         flyers(f);
+        if (dusk) visitors.update(f);
         skimmers?.(f);
         // Share the current wake between floating leaves and the mirror.
         surface.update(camera, f);
@@ -149,7 +162,7 @@ export async function islands(
       beach.attach();
       await yieldThread();
       if (!renderer.getContext().isContextLost())
-        surface.prepare(trail.scene, beach.scene);
+        await surface.prepare(trail.scene, beach.scene);
     }),
     update: (f) => (f.p < 4 ? trail : beach).update(f),
   };

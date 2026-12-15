@@ -29,7 +29,7 @@ export function coralMaterial(env: Environment, kind: Species) {
       #endif
       #ifdef FAN
         vShade*=color;
-        v.x+=.035*position.y*position.y*sin(seconds*.869+v.x*1.929+v.z*.67);
+        v.x+=.046*position.y*position.y*sin(seconds*.948+v.x*1.574+v.z*.57);
         v.z+=.038*position.y*sin(seconds*.52+v.x);
       #endif
       #ifdef ANEMONE
@@ -40,7 +40,7 @@ export function coralMaterial(env: Environment, kind: Species) {
       #endif
       #if defined(GRASS)||defined(ANEMONE)
         float flow=sin(seconds*1.26+v.x*3.1+v.z*1.59);
-        v.x+=.129*position.y*position.y*flow;
+        v.x+=(.125*flow+.052*cos(seconds*.831-v.z*2.437))*position.y*position.y;
         v.z+=.048*position.y*sin(seconds*.516+v.y*2.);
       #endif
       vW=v.xyz;vN=worldNormal(normal);
@@ -66,24 +66,35 @@ export function coralMaterial(env: Environment, kind: Species) {
       float fine=noise(st*126.);
       float coarse=noise(st*18.4);
       vec3 pigment=vShade*(.718+.409*fine+.136*coarse);
-      float shine=.123;
+      float shine=.149;
       float shade=.947;
       #ifdef COLONY
         // Cavity comes from the specimen. Warm, translucent tips fade
         // towards the deeper pigment in the sheltered part of a colony.
-        float tips=smoothstep(.454,1.083,local.y+.35*(coarse-.5)+.185*(n.y-.36));
+        float tips=smoothstep(.429,1.07,local.y+.35*(coarse-.5)+.217*(n.y-.31));
         float buds=smoothstep(.664,.972,fine);
         float micro=.45*noise(st*65.)+.223*fine+.296*coarse;
         float patchiness=fbm(st*6.37);
-        vec3 base=mix(pigment*.62,pigment*1.047,cavity);
-        base*=vec3(1.,.839,.847)+vec3(.091,.33,.298)*patchiness;
-        base*=.69+.553*micro+.177*buds;
-        pigment=mix(base,vec3(1.11,1.04,.836),tips*(.15+.457*cavity));
+        // Small cup rims catch light. Resolve them only when their
+        // spacing covers several pixels and keep their centres dark.
+        vec2 cell=st*77.74+vec2(.663*coarse,.416*micro);
+        float visible=1.-smoothstep(.098,.332,max(fwidth(cell.x),fwidth(cell.y)));
+        cell.x+=.5*mod(floor(cell.y),2.);
+        vec2 axis=fract(cell)-.5;
+        float r=dot(axis,axis);
+        float cup=visible*(smoothstep(.014,.064,r)-smoothstep(.084,.167,r));
+        float centre=visible*(1.-smoothstep(.003,.051,r));
+        vec3 base=mix(pigment*.787,pigment*1.221,cavity);
+        base*=vec3(1.111,.851,.837)+vec3(.147,.334,.321)*patchiness;
+        base*=.712+.536*micro+.243*buds-.225*centre+.154*cup;
+        vec3 crown=mix(vec3(1.12,1.037,.841),vec3(1.31,.871,.827),patchiness);
+        pigment=mix(base,crown,tips*(.18+.427*cavity));
+        pigment+=vShade*(.04+tips*.12)+vec3(.154,.138,.102)*cup;
         pigment+=vec3(.34,.32,.196)*buds*(.42+.58*tips);
-        shade=(.57+.56*cavity)*(.88+.138*local.y+.19*sat(n.y));
-        n=heightNormal(vW,n,.013*micro+.0025*buds);
+        shade=(.642+.492*cavity)*(.932+.121*local.y+.153*sat(n.y));
+        n=heightNormal(vW,n,.0097*micro+.00194*buds+.00127*(cup-centre));
       #elif defined(FAN)
-        pigment*=.713+.392*local.y;
+        pigment*=.813+.479*local.y;
         pigment+=vec3(.243,.187,.134)*smoothstep(.668,.945,fine);
       #elif defined(SPONGE)
         float channels=pow(.5+.5*cos(coord.x*44.+2.34*noise(local.xz*2.61)),2.);

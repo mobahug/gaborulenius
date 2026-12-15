@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "compress": "node pack-rig.mjs"
+    "compress": "node pack-rig.mjs",
+    "detail": "node fish-detail.mjs"
   },
   "dependencies": {
     "@gltf-transform/core": "4.5.1",

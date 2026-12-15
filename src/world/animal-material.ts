@@ -1,7 +1,8 @@
+import { cetaceanSkin } from "./cetacean-skin";
 import { eyeSettings, eyeVaryings, eyeVertex, eyeFragment } from "./eyes";
 import { coverFragment } from "./detail";
-import { DoubleSide, ShaderMaterial, Vector2 } from "three";
-import { commonGLSL, detailGLSL, type Environment } from "./core";
+import { DoubleSide, ShaderMaterial, Vector2, Vector3 } from "three";
+import { commonGLSL, detailGLSL, heightGLSL, type Environment } from "./core";
 import { placeGLSL } from "./instances";
 import type { Specimen, Wildlife } from "./resources";
 import { lightingGLSL } from "./sun";
@@ -11,6 +12,10 @@ import { seaLighting } from "./sea";
 // deformation and lighting code runs for that species.
 const animalGLSL = `
 uniform float attention,flight,call;
+#if defined(MACAW) || defined(TOUCAN)
+ uniform vec3 perch;
+ uniform float unfurl,tuck;
+#endif
 uniform vec2 gaze;
 mat2 turn(float a){float s=sin(a),c=cos(a);return mat2(c,s,-s,c);}
 void swim(inout vec3 p,inout vec3 n,float t){
@@ -72,6 +77,7 @@ export function animalMaterial(
   skin: Specimen,
   kind: Wildlife,
   env: Environment,
+  individual = 0,
 ) {
   const socket = eyeSettings(kind);
   const terrestrial = [
@@ -86,6 +92,8 @@ export function animalMaterial(
     uniforms: {
       ...env,
       ...socket,
+      individual: { value: individual },
+      ...(kind === "humpback" ? { fullness: { value: new Vector2() } } : {}),
       ...(kind === "frog" ? { toeLift: { value: new Vector2() } } : {}),
       fur: { value: skin.color },
       bump: { value: skin.normal },
@@ -96,8 +104,16 @@ export function animalMaterial(
       gaze: { value: new Vector2() },
       blink: { value: 0 },
       flight: { value: 0 },
+      ...(kind === "macaw" || kind === "toucan"
+        ? {
+            perch: { value: new Vector3() },
+            unfurl: { value: 0 },
+            tuck: { value: 0 },
+          }
+        : {}),
     },
     side: DoubleSide,
+    vertexColors: kind === "humpback",
     defines: {
       [kind.toUpperCase()]: 1,
       ...(socket ? { CORNEA: 1 } : {}),
@@ -114,15 +130,18 @@ export function animalMaterial(
     varying vec3 vW,vN;
     varying vec2 coord;
     varying float variation;
+    #if defined(HUMPBACK)
+      varying vec4 tissue;
+    #endif
     uniform float beat;
     #if defined(FROG)
       uniform vec2 toeLift;
     #endif
-    #if defined(SARDINE) || defined(HUMMINGBIRD)
+    #if defined(SARDINE) || defined(HUMMINGBIRD) || defined(HUMPBACK) || defined(DOLPHIN)
       varying vec3 local;
     #endif
     void main(){
-      #if defined(SARDINE) || defined(HUMMINGBIRD)
+      #if defined(SARDINE) || defined(HUMMINGBIRD) || defined(HUMPBACK) || defined(DOLPHIN)
         local=position;
       #endif
       vec3 p=position,n=normal;
@@ -149,7 +168,38 @@ export function animalMaterial(
         #include <skinning_vertex>
         p=transformed; n=objectNormal;
       #elif defined(MACAW)
+        // The scanned head faces to the bird's left on the branch.
+        // Look along the flight line as the feet tuck into the plumage.
+        float head=smoothstep(.183,.314,p.y);
+        float feet=(1.-smoothstep(-.149,.003,p.y))*smoothstep(.145,.231,p.z);
+        float tail=1.-smoothstep(-.392,-.051,p.z);
+        // Keep a small curled foot under the feathers. Lift the
+        // tibiotarsus into the flank as the toes fold back.
+        vec2 closed=vec2(-.046,.188)+turn(-.21)*((p.yz-vec2(-.15,.282))*vec2(.543,.231));
+        p.yz=mix(p.yz,closed,tuck*feet);
+        p.x*=1.-.369*tuck*feet;
+        // The wing-shaped bulk in the resting scan is part of the torso.
+        // Pull the folded tips in under the moving upper coverts.
+        float primary=smoothstep(.049,.139,abs(p.x))*(1.-smoothstep(.029,.271,p.z));
+        p.x*=1.-.399*unfurl*primary;
+        p.y+=.058*flight*primary;
+        variation=unfurl*(1.-head)*(1.-feet)*smoothstep(-.162,-.006,p.z);
+        p.y-=.042*perch.x*smoothstep(-.173,.096,p.y);
+        p.x*=1.+tail*(.641*perch.y+.187*flight);
+        float vane=tail*(.143*perch.y+.114*flight+.071*perch.z);
+        p.yz=vec2(-.063,.017)+turn(vane)*(p.yz-vec2(-.063,.017));
+        n.yz=turn(vane)*n.yz;
+        p.x*=1.-.236*unfurl*(1.-head)*smoothstep(.098,.189,abs(p.x));
         glance(p,n,t);
+        float turnHead=head*1.352*max(flight,smoothstep(.04,.973,unfurl));
+        vec2 swivel=vec2(-.005,.35);
+        p.xz=turn(turnHead)*(p.xz-swivel)+swivel;
+        n.xz=turn(turnHead)*n.xz;
+        float counter=-.429*head*flight;
+        p.yz=vec2(.302,.358)+turn(counter)*(p.yz-vec2(.302,.358));
+        n.yz=turn(counter)*n.yz;
+        p.xy=turn(-.79*head*perch.z)*(p.xy-vec2(0.,.333))+vec2(0.,.333);
+        n.xy=turn(-.79*head*perch.z)*n.xy;
       #elif defined(CONURE)
         // The feet tuck against the belly in flight. The neck counters
         // the pitch of the torso so the bird can keep its destination in view.
@@ -166,11 +216,24 @@ export function animalMaterial(
       #elif defined(HUMMINGBIRD)
         hover(p,n,t);
       #elif defined(TOUCAN)
-        float head=smoothstep(.081,.24,p.y);
+        float head=smoothstep(.094,.246,p.y);
+        float feet=(1.-smoothstep(-.268,-.142,p.y))*smoothstep(-.368,-.305,p.z);
+        float tail=1.-smoothstep(-.444,-.292,p.z);
+        vec2 closed=vec2(-.142,-.209)+turn(-1.064)*((p.yz-vec2(-.279,-.234))*.362);
+        p.yz=mix(p.yz,closed,tuck*feet);
+        p.x*=1.-.396*tuck*feet;
+        p.x*=1.+tail*(.719*perch.y+.218*flight);
+        float folded=(1.-head)*smoothstep(.096,.206,abs(p.x));
+        p.x*=1.-.228*unfurl*folded;
+        float remex=(1.-smoothstep(-.298,-.19,p.z))*smoothstep(.066,.177,abs(p.x));
+        p.z+=.117*flight*remex;
+        p.y-=.046*perch.x*smoothstep(-.287,-.037,p.y);
+        p.xy=turn(-.734*head*perch.z)*(p.xy-vec2(0.,.25))+vec2(0.,.25);
+        n.xy=turn(-.734*head*perch.z)*n.xy;
         float angle=head*(.829*gaze.x+.013*cos(t*3.)+.477*attention);
         p.xz=turn(angle)*(p.xz-vec2(0.,-.073))+vec2(0.,-.073);
         n.xz=turn(angle)*n.xz;
-        float nod=head*(gaze.y+.023*sin(t*1.275)-.163*call);
+        float nod=head*(gaze.y+.023*sin(t*1.275)-.163*call-.854*flight);
         p.yz=turn(nod)*(p.yz-vec2(.212,-.084))+vec2(.212,-.084);
         n.yz=turn(nod)*n.yz;
       #elif defined(BRAIN)
@@ -190,6 +253,10 @@ export function animalMaterial(
       #endif
       vec4 v=worldPoint(p);
       ${eyeVertex}
+      #if defined(HUMPBACK)
+        // The opposite rack is in the lee of the palate.
+        tissue=vec4(color.rgb,localView.x*sign(position.x));
+      #endif
       vW=v.xyz;vN=worldNormal(n);
       coord=uv;
       gl_Position=projectionMatrix*viewMatrix*v;
@@ -202,15 +269,20 @@ export function animalMaterial(
       eyeFragment +
       `
       uniform sampler2D fur,bump;
+      uniform float individual;
       varying vec3 vW,vN;
       varying vec2 coord;
       varying float variation;
-      #if defined(SARDINE) || defined(HUMMINGBIRD)
+    #if defined(HUMPBACK)
+      varying vec4 tissue;
+    #endif
+      #if defined(SARDINE) || defined(HUMMINGBIRD) || defined(HUMPBACK) || defined(DOLPHIN)
         varying vec3 local;
       #endif
       #if defined(SARDINE)
         uniform float golden;
       #endif
+      ${kind === "humpback" ? heightGLSL + cetaceanSkin : kind === "dolphin" ? cetaceanSkin : ""}
       void main(){
         if(baking){
           #ifdef SWIMMER
@@ -222,6 +294,9 @@ export function animalMaterial(
         }
         cover();
         vec3 n=normalize(vN);
+        #ifdef HUMPBACK
+          if(tissue.r<.84){gl_FragColor=vec4(liningLight(),1.);return;}
+        #endif
         vec3 c=texture2D(fur,coord).rgb;
         #if RELIEF==1
         n=unpackNormal(vW,n,coord,texture2D(bump,coord).rgb,.57);
@@ -258,8 +333,20 @@ export function animalMaterial(
             float emerald=smoothstep(.03,.135,c.g-c.r);
             float ruby=smoothstep(.073,.22,c.r-c.g);
             float mantle=emerald*(1.-wing);
+            float pale=mod(individual,2.);
+            float hue=fract(individual*.38197);
+            float throat=smoothstep(.071,.23,local.y)*(1.-smoothstep(.261,.36,local.y));
+            throat*=smoothstep(.096,.19,local.z)*(1.-smoothstep(.23,.282,local.z));
             c*=mix(1.,coverts,fine*mantle)*(.961+.158*fleck);
-            c*=mix(vec3(1.),vec3(.703,.876,.882),mantle);
+            c*=mix(vec3(1.),mix(vec3(.703,.876,.882),vec3(.96,1.063,.666),hue),mantle);
+            // Pale gorget and white tips on the outer tail feathers
+            // distinguish a second visitor even while hovering in shade.
+            float speckle=noise(floor(rows*1.32));
+            float tips=tail*smoothstep(.333,.468,-local.z)*smoothstep(.031,.094,arm);
+            float bib=max(ruby,throat*(1.-mantle))*(1.-wing);
+            vec3 ivory=vec3(.838,.804,.723)*(.71+.221*speckle+.122*fleck);
+            c=mix(c,ivory,pale*max(bib,tips));
+            ruby*=1.-pale;
             c*=1.-.422*tail;
             // Cool flight feathers fan out past the warmer shoulder.
             float shaft=2.*local.y-1.42*local.z-.948*arm;
@@ -285,6 +372,13 @@ export function animalMaterial(
             glint+=vec3(.041,.114,.136)*contour+.297*shine;
           #else
             c*=vec3(.936,.933,1.034)*(.978+.078*fleck);
+            #ifdef MACAW
+              // Expose the mottled scarlet flank as the blue and gold
+              // feathers lift away. Preserve lightness detail from the scan.
+              float mask=smoothstep(.011,.242,max(c.b-c.r*.61,c.g-c.r*.319));
+              vec3 flank=vec3(.879,.083,.061)*(.356+.482*length(c)+.129*fleck);
+              c=mix(c,flank,variation*mask);
+            #endif
           #endif
           vec3 reflected=vec3(.297,.359,.289)+vec3(.617,.641,.676)*above;
           vec3 light=directDay(c,n,vW,wet,.961,.079);
@@ -294,10 +388,11 @@ export function animalMaterial(
         #else
           float glare=.439;
           #if defined(HUMPBACK)
-            c=mix(c,vec3(.097,.181,.226),.078);
+            c=humpbackSkin(c,n);
             glare=.64;
           #elif defined(SARDINE)
             c=mix(c,vec3(dot(c,vec3(.22,.62,.16))),.56);
+            c*=mix(vec3(.963,1.,1.076),vec3(1.054,1.028,.949),variation);
             if(golden>.5){
               // A blue fusilier's yellow lateral line widens into the tail.
               float back=smoothstep(-.044,.068,local.y);
@@ -309,6 +404,8 @@ export function animalMaterial(
               c*=mix(shade,vec3(2.42,1.844,.131),stripe);
             }else{
               c*=vec3(.832,1.061,1.17);
+              float silver=1.-smoothstep(.007,.088,abs(local.y-.037*local.z));
+              c+=silver*vec3(.113,.132,.133)*(.422+.723*variation);
             }
             glare=1.343;
           #elif defined(TURTLE)
@@ -316,9 +413,7 @@ export function animalMaterial(
             c*=mix(vec3(1.),vec3(1.42,1.21,1.057),smoothstep(-.12,.71,normalize(vN).y));
             glare=.716;
           #elif defined(DOLPHIN)
-            float stipple=.567*noise(coord*189.)+.433*noise(coord*44.);
-            c*=vec3(.927,1.036,1.191)*(.891+stipple*.263);
-            c+=vec3(.019,.047,.061)*smoothstep(-.66,.541,normalize(vN).y);
+            c=dolphinSkin(c);
             glare=.929;
           #elif defined(BRAIN)
             c*=mix(vec3(1.11,.8,.55),vec3(.428,.847,.769),variation)*(.68+.46*noise(vW.xz*7.58+vW.y));glare=.218;
@@ -331,7 +426,7 @@ export function animalMaterial(
           #elif defined(PARROTFISH)
             c*=mix(vec3(.976,1.014,.96),vec3(1.072,1.05,1.144),variation);
           #elif defined(IDOL)
-            c*=vec3(.94,.926,.871);glare=.575;
+            c*=mix(vec3(.878,.914,.912),vec3(1.036,.948,.757),variation);glare=.575;
           #endif
           #if defined(SARDINE)||defined(CLOWNFISH)||defined(PARROTFISH)||defined(IDOL)||defined(BUTTERFLYFISH)
             // Individual scales reflect different facets of the surface.

@@ -8,9 +8,12 @@ import {
   Mesh,
   PerspectiveCamera,
   Scene,
+  ShaderMaterial,
   WebGLRenderTarget,
 } from "three";
 import { waitForGPU, primeView, textureUploads } from "../../src/world/loading";
+import { environment } from "../../src/world/core";
+import { pool } from "../../src/world/pool";
 
 function gpu(status: number[]) {
   const calls: string[] = [];
@@ -49,6 +52,42 @@ test("a lost context interrupts warmup and releases its fence", async () => {
   await waitForGPU(gl);
   expect(calls.filter((s) => s === "poll")).toHaveLength(1);
   expect(calls.at(-1)).toEqual("delete");
+});
+
+test("the lagoon and shore share the floor shader until both maps reach the GPU", async () => {
+  const { gl, calls } = gpu([2, 1]);
+  const original = new WebGLRenderTarget();
+  let target: WebGLRenderTarget | null = original;
+  const captures: ShaderMaterial[] = [];
+  const renderer = {
+    getContext: () => gl,
+    getRenderTarget: () => target,
+    setRenderTarget: (next: WebGLRenderTarget | null) => {
+      target = next;
+    },
+    render(scene: Object3D) {
+      assert(scene instanceof Scene);
+      const shader = scene.overrideMaterial;
+      assert(shader instanceof ShaderMaterial);
+      captures.push(shader);
+      calls.push("draw " + target?.height);
+      if (captures.length === 1)
+        shader.addEventListener("dispose", () => calls.push("released"));
+    },
+  };
+  const surface = pool(environment(), renderer, { get: () => new Texture() });
+  const trail = new Scene(),
+    shore = new Scene();
+  const finished = surface.prepare(trail, shore);
+  expect(new Set(captures).size).toBe(1);
+  assert.equal(target, original);
+  expect(trail.overrideMaterial).toBeNull();
+  expect(shore.overrideMaterial).toBeNull();
+  expect(calls.slice(0, 2)).toEqual(["draw 1620", "draw 840"]);
+  expect(calls).not.toContain("released");
+  await finished;
+  expect(calls.at(-1)).toBe("released");
+  expect(calls).toContain("poll");
 });
 
 test("background textures leave room for frames and one failure cannot block later uploads", async () => {

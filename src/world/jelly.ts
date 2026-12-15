@@ -30,8 +30,8 @@ function advance(t: number) {
 
 // The procession is arranged in metres, all around the descent route.
 export function medusae(scene: Scene, camera: PerspectiveCamera) {
-  const close = jellyGeometry(true),
-    distant = jellyGeometry(false);
+  const forms = [0, 1, 2].map((k) => jellyGeometry(false, k));
+  const close = jellyGeometry(true, 0);
   const positions = [
     [-2.49, -25.03, -52.55, 3.717],
     [-3.69, -28.08, -50.912, 1.131],
@@ -51,8 +51,10 @@ export function medusae(scene: Scene, camera: PerspectiveCamera) {
     [3.52, -25.252, -60.47, 0.67],
     [-4.84, -25.52, -66.43, 1.98],
   ];
-  const animals = positions.map((entry, i) => {
+  const animals = positions.map((_, i) => {
+    const form = [0, 1, 2, 1, 2, 0, 1, 0, 2, 0, 1, 2, 1, 2, 1, 0][i];
     const uniforms = {
+      form: { value: form },
       time: { value: 0 },
       alpha: { value: 1 },
       charge: { value: 0 },
@@ -72,7 +74,7 @@ export function medusae(scene: Scene, camera: PerspectiveCamera) {
       fragmentShader: jellyFragment,
     });
     mat.forceSinglePass = true;
-    const m = new Mesh(!i || entry[3] > 2.5 ? close : distant, mat);
+    const m = new Mesh(i ? forms[form] : close, mat);
     m.renderOrder = 1;
     scene.add(m);
     return { m, uniforms, flash: -10, phase: 0 };
@@ -138,7 +140,13 @@ export function medusae(scene: Scene, camera: PerspectiveCamera) {
       m.visible = alpha > 0.001;
       if (!m.visible) return;
       const [x, y, z, size] = positions[i];
-      const drift = time * (1.051 + 1.106 / (size + 1.1)) + 3.245 * i;
+      const drift =
+        time *
+          (1.051 +
+            1.106 / (size + 1.1) +
+            0.118 * uniforms.form.value +
+            0.066 * Math.sin(1.879 * i)) +
+        3.245 * i;
       // Gain a fraction of a stroke on contact. Do not lose that progress
       // as the glow fades or rotate the entire animal by the same amount.
       const t = drift + phase + 1.34 * smooth(0.019, 1.12, time - flash);
@@ -158,7 +166,8 @@ export function medusae(scene: Scene, camera: PerspectiveCamera) {
         )
         .addScaledVector(up, (advance(t) + 0.041 * glow) * m.scale.x);
       uniforms.time.value = t;
-      uniforms.alpha.value = alpha * (i ? 0.526 : 0.907);
+      uniforms.alpha.value =
+        alpha * (i ? 0.682 + 0.096 * Math.cos(i * 2.381) : 0.99);
     });
     if (alpha < 0.001) return;
     const hover =

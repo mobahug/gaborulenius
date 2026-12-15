@@ -10,7 +10,9 @@ export const test = base.extend({
     page.on("console", (msg) => {
       if (
         msg.type() === "error" ||
-        (msg.type() === "warning" && msg.text().startsWith("THREE."))
+        (msg.type() === "warning" &&
+          (msg.text().startsWith("THREE.") ||
+            msg.text().includes("GL_INVALID_")))
       )
         errors.push(msg.text());
     });

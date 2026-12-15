@@ -2,6 +2,7 @@ import {
   Color,
   DoubleSide,
   InstancedMesh,
+  InstancedBufferAttribute,
   ShaderMaterial,
   Vector3,
 } from "three";
@@ -117,7 +118,7 @@ function insect() {
 const varyings = `
   varying vec3 vN,vWorld;
   varying vec2 coord;
-  varying float amber;
+  varying float amber,mark;
 `;
 export function morphos(
   res: Pick<Resources, "get">,
@@ -138,8 +139,9 @@ export function morphos(
         placeGLSL +
         varyings +
         `
-     attribute float info;
+     attribute float info,individual;
      void main(){
+       mark=individual;
        coord=uv;
        // The softer hindwing and outer edge lag the leading edge.
        vec3 stroke=tint();
@@ -182,11 +184,19 @@ export function morphos(
          vec3 blue=top.rgb*mix(vec3(.472,.57,.956),vec3(.892,1.19,1.34),flash);
          blue+=top.b*vec3(.021,.177,.118)*pow(sat(dot(normalize(eye+sun),n)),4.);
          vec3 copper=vec3(top.b*1.24,top.g*.839,top.r*.381)*(.772+.26*flash);
-         pigment=mix(blue,copper,amber);
+         float border=smoothstep(.306,.504,margin);
+         blue*=mix(vec3(1.),vec3(1.2,.743,1.123),mark);
+         copper*=mix(vec3(1.),vec3(.934,1.189,.814),mark);
+         float fringe=smoothstep(.42,.52,margin+.077*coord.y);
+         vec2 fleck=vec2(36.*margin,16.*coord.y);
+         float pearl=1.-smoothstep(.08,.263,length(fract(fleck)-.5));
+         float ring=pearl*border*(1.-fringe)*step(.81,noise(floor(fleck)+mark*23.))*.39;
+         pigment=mix(blue,copper,amber)*(1.-.581*fringe*mark);
+         pigment=mix(pigment,vec3(.759,.713,.581),ring*mark);
        }else{
          vec4 ventral=texture2D(underside,coord);
          pigment=mix(vec3(.127,.081,.052),ventral.rgb,smoothstep(.04,.77,ventral.a));
-         pigment*=mix(vec3(1.,.959,.913),vec3(1.194,.877,.691),amber);
+         pigment*=mix(vec3(1.,.959,.913),vec3(1.194,.877,.691),amber)*(.942+.14*mark);
        }
        vec3 shade=vec3(.613,.681,.791)*(.815+.184*facing);
        vec3 light=vec3(1.173,.965,.622)*visibility*(.115+sunward);
@@ -198,11 +208,13 @@ export function morphos(
     }),
     count,
   );
+  const individual = new InstancedBufferAttribute(new Float32Array(count), 1);
+  wings.geometry.setAttribute("individual", individual);
   wings.name = "Morpho wings";
 
   const bodies = new InstancedMesh(insect(), chitin(env), count);
   bodies.name = "Morpho bodies";
   // Only the handful within the current section are submitted below.
   wings.frustumCulled = bodies.frustumCulled = false;
-  return { wings, bodies };
+  return { wings, bodies, individual };
 }

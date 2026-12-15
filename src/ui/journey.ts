@@ -34,8 +34,8 @@ export function journey(t: Messages, lang: AppLocale) {
       <p class="eyebrow">${t.stackHeading}</p><h2><span class="full-heading">${t.navSkills}</span><span class="small-heading">${t.shortSkills}</span></h2>
       <dl class="skills-short">${keySkills.map(({ id, items }, i) => `<dt><span class="long-skill">${t[id]}</span><span class="short-skill">${["Frontend", "AI / ML", "Backend", "Cloud", t.skillsCatTesting][i]}</span></dt><dd>${items.slice(0, 2).join(", ")}<span class="third-tool">, ${items[2]}</span></dd>`).join("")}</dl>
       <div class="actions">${open("tools", t.viewAll)}</div></div>`,
-    contact: `<div class="contact-copy">${ornament}<h2>${t.contactHeading}</h2><p class="lead">${t.contactLead}</p>
-      ${email(t)}${socials(true)}</div><small class="copyright">${copyright(t)}</small>`,
+    contact: `<div class="contact-copy"><div>${ornament}<h2>${t.contactHeading}</h2><p class="lead">${t.contactLead}</p></div>
+      <div>${email(t)}${socials(true)}</div></div><small class="copyright">${copyright(t)}</small>`,
   };
   return `${header(t, lang)}
     <div class="world" aria-hidden="true">

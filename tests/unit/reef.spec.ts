@@ -1,9 +1,17 @@
 import { test, expect } from "@playwright/test";
-import { MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
+import {
+  DoubleSide,
+  Mesh,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  Raycaster,
+  Vector3,
+} from "three";
 import { hostAnemones, anemonePair } from "../../src/world/anemones";
 import { environment } from "../../src/world/core";
 import { dive } from "../../src/world/sea";
-import { floor } from "../../src/world/seabed";
+import { sandBed } from "../../src/world/sand";
+import { floor } from "../../src/world/sand";
 import { shelf } from "../../src/world/shelf";
 import type { Frame } from "../../src/scene/timeline";
 
@@ -127,4 +135,31 @@ test("clownfish shelter at staggered times and ease back out without snapping on
   expect(turn).toBeLessThan(0.18);
   expect(range).toBeLessThan(0.96);
   expect(Math.min(...returned)).toBeGreaterThan(0.32);
+});
+
+test("loose shells rest on the actual triangles between sand crests", () => {
+  const { ground, sample } = sandBed();
+  const bed = new Mesh(ground, new MeshBasicMaterial({ side: DoubleSide }));
+  const ray = new Raycaster();
+  ray.ray.direction.set(0, -1, 0);
+  const contact = new Vector3(),
+    normal = new Vector3();
+  let gap = 0,
+    tilt = 0;
+  for (let i = 0; i < 32; i++) {
+    const x = Math.sin(4.451 * i) * 1.13,
+      s = 1 + i * 0.552;
+    ray.ray.origin.set(x, 0, -s);
+    const hits = ray.intersectObject(bed);
+    sample(x, s, contact, normal);
+    gap = Math.max(gap, hits[0].point.distanceTo(contact));
+    // Both triangles hit at an edge have a valid surface normal.
+    tilt = Math.max(
+      tilt,
+      Math.min(...hits.map((h) => h.face!.normal.angleTo(normal))),
+    );
+  }
+  expect(gap).toBeLessThan(1e-5);
+  expect(tilt).toBeLessThan(1e-4);
+  expect(ground.index!.count).toBeLessThan(185000);
 });

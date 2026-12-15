@@ -23,7 +23,12 @@ vec2 scatter(vec2 uv,float depth){
   // This keeps detail near the eye even when looking out into open ocean.
   float falloff=.085-.047*ray.y;
   float fraction=1.-exp(-falloff*limit);
-  float offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  // Stratify the depths in two-by-two groups without repeating the
+  // diagonal bands that show up against unbroken expanses of blue.
+  vec2 pixel=floor(gl_FragCoord.xy);
+  vec2 tile=floor(pixel*.5);
+  vec2 sub=pixel-2.*tile;
+  float offset=fract(hash(tile)+abs(sub.x-sub.y)*.5+sub.y*.25);
   vec2 incident=sun.xz/sun.y;
   vec2 p=eye.xz-incident*eye.y;
   vec2 slope=ray.xz-incident*ray.y;
@@ -80,7 +85,7 @@ vec3 throughWater(vec3 color,vec3 ray,float travel){
   ambient+=vec3(.003,.166,.093)*basin*(.27+.73*high);
   ambient+=vec3(.03,.113,.121)*pow(sat(dot(ray,sun)),4.);
   ambient*=mix(vec3(1.),vec3(.947,.558,.652),dusk);
-  float mist=.637+.387*basin+.91*dark;
+  float mist=.481+.543*basin+1.066*dark;
   vec3 extinction=vec3(.145,.097,.083)*mist;
   vec3 tau=exp(-max(.0,travel-.52)*extinction);
   float veil=1.-exp(-travel*(.084*mist+.005));

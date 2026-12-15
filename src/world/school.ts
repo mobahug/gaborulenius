@@ -97,7 +97,7 @@ const groups: School[] = [
     kind: "sardine",
     count: 164,
     seed: 447,
-    center: new Vector3(-2.586, -8.449, -26.742),
+    center: new Vector3(-3.28, -8.931, -26.742),
     radius: 2.581,
     size: 0.225,
     bait: true,

@@ -18,7 +18,8 @@ export function swimmerContact(
     a: ReturnType<typeof at>,
     b: ReturnType<typeof at>,
     radius: number,
-  ) => swimmers.segment(body, a, b, radius);
+    wake = false,
+  ) => swimmers.segment(body, a, b, radius, wake ? species : undefined);
   const sides = [
     [-1, "L"],
     [1, "R"],
@@ -29,7 +30,12 @@ export function swimmerContact(
     for (const [sign, side] of sides) {
       const elbow = at("Forearm" + side, sign * 0.263, -0.102, 0.158);
       link(at("Shoulder" + side, sign * 0.157, -0.012, 0.17), elbow, 0.089);
-      link(elbow, at("Paddle" + side, sign * 0.405, -0.211, 0.047), 0.076);
+      link(
+        elbow,
+        at("Paddle" + side, sign * 0.405, -0.211, 0.047),
+        0.076,
+        true,
+      );
       link(
         at("Shell", sign * 0.091, 0.066, -0.26),
         at("Rudder" + side, sign * 0.175, 0.071, -0.445),
@@ -45,7 +51,7 @@ export function swimmerContact(
     link(at("Head", 0, -0.021, 0.37), at("Head", 0, -0.031, 0.47), 0.049);
     link(waist, stock, 0.071);
     for (const [sign, side] of sides) {
-      link(stock, at("Flukes", sign * 0.138, -0.008, -0.477), 0.046);
+      link(stock, at("Flukes", sign * 0.138, -0.008, -0.477), 0.046, true);
       link(
         at("Chest", sign * 0.061, -0.053, 0.221),
         at("Pectoral" + side, sign * 0.137, -0.145, 0.168),
@@ -60,12 +66,14 @@ export function swimmerContact(
   const stock = at("Flukes", 0, 2.868, -6.129);
   link(lumbar, jaw, 1.495);
   link(jaw, at("Head", 0, 3.26, 6.09), 0.962);
+  // Track the mouth floor below the rostrum as the pleats unfold.
+  link(at("Gular", 0, 2.372, 4.218), at("Mandible", 0, 3.073, 6.341), 0.701);
   link(lumbar, tail, 0.978);
   link(tail, stock, 0.582);
   for (const [sign, side] of sides) {
-    link(stock, at("Flukes", sign * 1.963, 3.712, -6.841), 0.467);
+    link(stock, at("Flukes", sign * 1.963, 3.712, -6.841), 0.467, true);
     const wrist = at("Wrist" + side, sign * 2.559, 1.045, 2.074);
     link(at("Pectoral" + side, sign * 1.233, 1.751, 2.04), wrist, 0.785);
-    link(wrist, at("Wrist" + side, sign * 4.091, 0.139, 1.193), 0.647);
+    link(wrist, at("Wrist" + side, sign * 4.091, 0.139, 1.193), 0.647, true);
   }
 }

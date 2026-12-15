@@ -1512,6 +1512,58 @@ h3,
     padding-top: 8px;
   }
 }
+/* Frame the strip of daylight between the invitation and its links.
+   Leave the sea itself free for drag and touch, even on a tall screen. */
+body[data-stop="contact"] .tint {
+  background:
+    radial-gradient(ellipse 64% 23% at 50% 32%, #35162485, transparent),
+    linear-gradient(0deg, #170f2952 12%, #190e2773 34%, transparent 42%);
+}
+.contact .contact-copy {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 45.7% 16.3% auto;
+  align-items: end;
+  pointer-events: none;
+}
+.contact-copy > div {
+  pointer-events: auto;
+}
+.contact-copy > div + div {
+  grid-row: 3;
+  align-self: start;
+}
+.contact-copy .lead {
+  text-shadow:
+    0 1px 5px #210e1feb,
+    0 0 16px #2b0d1afa;
+}
+.contact .contact-copy .email {
+  margin-top: 0;
+}
+@media (max-height: 749px) {
+  .contact .contact-copy .socials {
+    margin-top: 2.6dvh;
+  }
+}
+@media (max-height: 688px) and (min-aspect-ratio: 1) {
+  .contact-copy .ornament {
+    display: none;
+  }
+  .contact-copy h2 {
+    margin-bottom: 2vh;
+    font-size: min(10.3dvh, 7.85vw);
+  }
+}
+@media (max-height: 600px) {
+  .contact .contact-copy {
+    grid-template-rows: 44.4% 16% auto;
+  }
+  .contact-copy .socials a {
+    min-height: 32px;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

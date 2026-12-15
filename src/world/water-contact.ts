@@ -4,6 +4,7 @@ import { underWater, type Frame } from "../scene/timeline";
 import { height, length } from "./bridge";
 import type { Environment } from "./core";
 import { newPress, sightline } from "./observe";
+import { surgeHeight } from "./plunge-waves";
 import { waterY } from "./route";
 import { bank, coastline } from "./terrain";
 
@@ -50,7 +51,7 @@ export function surfaceHeight(env: Environment) {
       ? 0.059 * Math.sin(0.394 * x + 1.307 * z - 3.66 * t) +
         0.014 * surge +
         0.039 * a
-      : 0;
+      : surgeHeight(x, z, t);
     return 0.061 * a + 0.039 * b + 0.012 * surge + sea;
   };
 }

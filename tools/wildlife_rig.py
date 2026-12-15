@@ -83,6 +83,7 @@ class WildlifeRig:
         bpy.ops.export_scene.gltf(filepath=str(self.output), use_selection=True,
                                   use_active_scene=True, export_format="GLB",
                                   export_animations=True, export_skins=True,
+                                  export_vertex_color="ACTIVE" if body.data.color_attributes else "MATERIAL",
                                   export_frame_step=step, export_animation_mode="ACTIVE_ACTIONS",
                                   export_force_sampling=True)
 

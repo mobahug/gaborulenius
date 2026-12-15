@@ -61,6 +61,10 @@ const sampler = new ImageLoader();
 export class Resources {
   private materials = new Map<string, Texture>();
   private models = new Map<Wildlife, Promise<Specimen | undefined>>();
+  private rigs = new Map<
+    Rigged,
+    Promise<Awaited<ReturnType<Resources["readRig"]>> | undefined>
+  >();
   private scans = new Map<Scan, Promise<Formation[] | undefined>>();
   private pending: Promise<unknown>[] = [];
   private failure?: unknown;
@@ -156,8 +160,15 @@ export class Resources {
     name: Rigged,
     build: (rig: Awaited<ReturnType<Resources["readRig"]>>) => void,
   ) {
+    // The pair in open water and the visitors at the coast animate
+    // separate skeletons on the same decoded geometry and texture set.
+    let pending = this.rigs.get(name);
+    if (!pending) {
+      pending = this.optional(name, () => this.readRig(name));
+      this.rigs.set(name, pending);
+    }
     this.queue(
-      this.optional(name, () => this.readRig(name)).then((rig) => {
+      pending.then((rig) => {
         if (rig) build(rig);
       }),
     );
@@ -241,6 +252,10 @@ export class Resources {
       glb.scene.getObjectByProperty("isMesh", true)) as Model;
     const distant = glb.scene.getObjectByName("distant") as Model | undefined;
     const { color, normal } = await this.skins(mesh.material);
+    const shared =
+      distant?.geometry.attributes.position ===
+        mesh.geometry.attributes.position &&
+      distant.matrixWorld.equals(mesh.matrixWorld);
     // Wildlife faces +Z, dorsal surfaces up. Keep body proportions.
     const geometry = expand(mesh);
     const length = geometry.boundingBox!.getSize(new Vector3()).z;
@@ -249,9 +264,21 @@ export class Resources {
       g.translate(-center.x, -center.y, -center.z);
       return g.scale(1 / length, 1 / length, 1 / length);
     }
+    fit(geometry);
+    let low: BufferGeometry | undefined;
+    if (distant) {
+      if (shared) {
+        // The reef fish switch just the index buffer. Reuse the expanded
+        // close-up vertices in both the light pass and the far batch.
+        low = distant.geometry;
+        low.setAttribute("position", geometry.attributes.position);
+        low.boundingBox = geometry.boundingBox;
+        low.boundingSphere = null;
+      } else low = fit(expand(distant));
+    }
     return {
-      geometry: fit(geometry),
-      distant: distant && fit(expand(distant)),
+      geometry,
+      distant: low,
       color,
       normal,
     };

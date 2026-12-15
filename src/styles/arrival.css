@@ -3,7 +3,8 @@
 .arriving .landscapes {
   display: none;
 }
-.arriving #arrival {
+.arriving #arrival,
+#arrival.landing {
   position: fixed;
   inset: 0;
   display: grid;
@@ -129,36 +130,24 @@
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
-  animation: float-in-place 3.64s ease-in-out infinite;
 }
-.morpho i {
+/* Both halves read the same hinge angle. Mirror the whole right-hand
+   assembly, including its pivot, so the two wings always move in sync. */
+.morpho b {
   width: 50%;
   height: 100%;
-  position: relative;
   transform-style: preserve-3d;
-  transform-origin: right center;
-  --sign: 1;
-  animation: flutter 0.928s cubic-bezier(0.45, 0.034, 0.351, 0.96) infinite;
 }
-.morpho i::before,
-.morpho i::after {
-  content: "";
-  position: absolute;
-  inset: 0;
+.morpho b + b {
+  transform: scaleX(-1);
+}
+.morpho i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: right center;
   background: url("/scene/morpho.webp") no-repeat left center / 200% 100%;
   backface-visibility: hidden;
-}
-.morpho i::after {
-  transform: rotateY(180deg) scaleX(-1);
-  background-image: url("/scene/morpho-ventral.webp");
-}
-.morpho i + i::before,
-.morpho i + i::after {
-  background-position: right center;
-}
-.morpho i + i {
-  transform-origin: left center;
-  --sign: -1;
 }
 .skip-arrival {
   position: absolute;
@@ -183,27 +172,39 @@
 .landing .halo svg {
   transition: opacity 0.32s ease 0.09s;
 }
-.landing .morpho > div {
-  animation-play-state: paused;
+.landing .morpho i {
+  animation: flutter 234ms cubic-bezier(0.44, 0.033, 0.357, 0.94) 5;
+}
+.perched .morpho i {
+  animation: bask 4.81s ease-in-out infinite;
+}
+.perched .dawn {
+  display: none;
+}
+.perched .halo svg,
+.perched .welcome span {
+  visibility: hidden;
 }
 @keyframes offer-skip {
   to {
     opacity: 0.9;
   }
 }
-@keyframes float-in-place {
+@keyframes bask {
   0%,
+  19%,
+  65%,
   100% {
-    transform: translateY(3%) rotate(-7deg) rotateY(-7deg);
+    transform: rotateY(5deg);
   }
-  24% {
-    transform: translateY(-3%) rotate(9deg) rotateY(38deg);
+  37% {
+    transform: rotateY(29deg);
+  }
+  47% {
+    transform: rotateY(20deg);
   }
   51% {
-    transform: translateY(1%) rotate(3deg) rotateY(2deg);
-  }
-  76% {
-    transform: translateY(-5%) rotate(-8deg) rotateY(-41deg);
+    transform: rotateY(24deg);
   }
 }
 @keyframes pollen {
@@ -222,20 +223,15 @@
 @keyframes flutter {
   0%,
   100% {
-    transform: rotateY(calc(var(--sign) * 9deg));
+    transform: rotateY(9deg);
   }
-  23% {
-    transform: rotateY(calc(var(--sign) * 71deg));
-  }
-  47% {
-    transform: rotateY(calc(var(--sign) * 5deg));
-  }
-  69% {
-    transform: rotateY(calc(var(--sign) * 62deg));
+  51% {
+    transform: rotateY(74deg);
   }
 }
 @media (prefers-reduced-motion: reduce), print {
-  .arriving #arrival {
+  .arriving #arrival,
+  #arrival.landing {
     display: none;
   }
 }

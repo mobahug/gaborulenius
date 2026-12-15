@@ -1,3 +1,4 @@
+import { surfaceVisitors } from "./surfacing";
 import { Resources } from "./resources";
 import {
   DepthTexture,
@@ -41,7 +42,7 @@ export function createStage(
   const camera = new PerspectiveCamera(55, 1, near, far);
   camera.layers.enable(1);
   camera.layers.enable(2);
-  const context = { env, renderer, camera };
+  const context = { env, renderer, camera, visitors: surfaceVisitors(env) };
   let land: Habitat | undefined;
   let marine: Habitat | undefined;
   const film = new Scene();

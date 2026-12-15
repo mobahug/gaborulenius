@@ -2,7 +2,7 @@ import type { Garden } from "./hanging";
 import type { Material, PerspectiveCamera, Scene } from "three";
 import type { Resources } from "./resources";
 import type { Environment } from "./core";
-import { Instances } from "./instances";
+import { Instances, passages, type Visibility } from "./instances";
 import { stone } from "./mesh";
 import { earth } from "./earth";
 import { waterY } from "./route";
@@ -19,7 +19,7 @@ export function outcrops(
   rocks: Placement[],
   garden: Garden,
 ) {
-  const show: (() => void)[] = [];
+  const show: Visibility[] = [];
   res.formation("outcrop", (models) => {
     const scan = models[0];
     const material = scan ? earth(env, res, "face", scan) : fallback;
@@ -121,6 +121,13 @@ export function outcrops(
           [-0.957, -0.47, -66.594, 2.768, 5.607, 2.172, 0.026, 0.076],
           [-2.841, -2.904, -66.091, 1.657, 3.124, 1.41, 0.4, 0.162],
           [1.32, -0.078, -66.371, 1.031, 5.562, 1.278, -0.01, -0.025],
+          [-1.057, -0.69, -64.829, 1.996, 5.114, 1.284, 0.39, 0.286],
+          [-1.522, -3.356, -63.154, 1.847, 2.348, 1.188, 0.642, -0.398],
+          [0.53, -3.147, -64.772, 1.929, 2.496, 1.925, -0.48, 0.29],
+          [-7.611, -2.721, -65.761, 1.498, 3.241, 1.642, 0.28, 0.21],
+          [10.852, 1.493, -65.546, 2.489, 4.478, 1.516, -0.396, -0.203],
+          [9.814, -1.647, -63.637, 1.356, 3.051, 1.17, -0.462, 0.138],
+          [8.956, -3.629, -64.192, 2.052, 2.927, 1.557, -0.38, -0.196],
           [-8.043, -1.11, -67.818, 2.273, 5.006, 2.756, 0.286, 0.167],
           [9.446, -1.344, -66.9, 2.129, 6.986, 2.032, -0.74, 0.158],
           [10.31, -3.381, -59.61, 4.276, 3.31, 3.149, -1.763, -0.175],
@@ -137,5 +144,5 @@ export function outcrops(
       walls.passage(scene, cam, { distant: face.distant, changeAt: 18.2 }),
     );
   });
-  return () => show.forEach((draw) => draw());
+  return passages(show);
 }

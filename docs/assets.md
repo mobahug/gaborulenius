@@ -10,16 +10,16 @@ The website serves its optimized GLB models locally from `public/models`. The so
 
 | File | Source | Treatment |
 | --- | --- | --- |
-| `humpback.glb` | [Grab3D humpback whale](https://grab3d.com/models/animals/humpback-whale/) | 56,200 triangles, custom 11-bone Blender rig, six-second swim. The adult and calf have individual poses, paths and timing. |
-| `clownfish.glb` | [Grab3D clownfish](https://grab3d.com/models/animals/clownfish/) | 5,200 triangles. Four pairs swim among anemones and return to shelter when startled. |
+| `humpback.glb` | [Grab3D humpback whale](https://grab3d.com/models/animals/humpback-whale/) | 71,194 triangles including the mouth and baleen. A 14-bone Blender rig drives the six-second swim, with the jaw and throat controlled in Three.js. The adult and calf have different markings and stroke timing. |
+| `clownfish.glb` | [Grab3D clownfish](https://grab3d.com/models/animals/clownfish/) | 5,200 and 570 triangles. Four pairs swim among anemones and return to shelter when startled. |
 | `sardine.glb` | [Mint sardine](https://mint.gg/free-3d-models/sardine-fish) | 1,840 and 292 triangles. A second colour treatment adds blue and gold fusiliers. |
-| `butterflyfish.glb` | [Mint longnose butterflyfish](https://mint.gg/free-3d-models/longnose-butterflyfish) | 2,640 triangles. Small groups among the coral heads. |
-| `idol.glb` | [Mint Moorish idol](https://mint.gg/free-3d-models/moorish-idol) | 2,920 triangles. Reef fish with a long dorsal fin. |
-| `parrotfish.glb` | [Mint parrotfish](https://mint.gg/free-3d-models/parrotfish) | 3,180 triangles. Small groups along the reef and two individuals feeding in the sandy channel. |
+| `butterflyfish.glb` | [Mint longnose butterflyfish](https://mint.gg/free-3d-models/longnose-butterflyfish) | 2,640 and 438 triangles. Small groups among the coral heads. |
+| `idol.glb` | [Mint Moorish idol](https://mint.gg/free-3d-models/moorish-idol) | 2,920 and 512 triangles. Reef fish with a long dorsal fin. |
+| `parrotfish.glb` | [Mint parrotfish](https://mint.gg/free-3d-models/parrotfish) | 3,180 and 442 triangles. Small groups along the reef and two individuals feeding in the sandy channel. |
 | `turtle.glb` | [Grab3D sea turtle](https://grab3d.com/models/animals/sea-turtle/) | 26,798 triangles. Twelve-bone Blender rig, two pulls and a glide over eight seconds. |
-| `macaw.glb` | [Grab3D parrot](https://grab3d.com/models/animals/parrot/) | 22,331 triangles. Model placed on a branch with independent head motion. |
+| `macaw.glb` | [Grab3D parrot](https://grab3d.com/models/animals/parrot/) | 22,331 triangles. Independent head movement and articulated flight feathers generated in Three.js. |
 | `conure.glb` | [Mint sun conure](https://mint.gg/free-3d-models/sun-conure-parrot) | 9,340 triangles. Separate wings, primary and secondary feathers are generated at runtime. |
-| `toucan.glb` | [Mint toucan](https://mint.gg/free-3d-models/toucan) | 13,700 triangles. Bill, neck and head turn towards the visitor. |
+| `toucan.glb` | [Mint toucan](https://mint.gg/free-3d-models/toucan) | 13,700 triangles. The bill, neck and head follow a visitor. Articulated wings open for a flight between two branches. |
 | `hummingbird.glb` | [Mint hovering hummingbird](https://mint.gg/free-3d-models/hovering-hummingbird) | 10,700 triangles. Hovering, paired sips at real flower positions and banked flights. |
 | `frog.glb` | [Mint poison dart frog](https://mint.gg/free-3d-models/poison-dart-frog) | 13,500 triangles. Seventeen-bone Blender rig. The leap connects the bridge post to a bending leaf. |
 | `dolphin.glb` | [Mint bottlenose dolphin](https://mint.gg/free-3d-models/bottlenose-dolphin) | 19,230 triangles. The Blender rig straightens the resting pose, then drives a stroke and glide with ten bones. The pod follows curved paths at individual speeds. |
@@ -40,11 +40,23 @@ The studies and field guides below informed the animation. Visit lengths, animal
 
 - **Butterflies.** A resting morpho can fold the blue upper wings out of sight and spread them again to bask. [Florida Museum](https://www.floridamuseum.ufl.edu/exhibits/blog/snapping-photos-of-blue-morphos/) and the [Natural History Museum](https://www.nhm.ac.uk/discover/spotlight-blue-morpho.html) show both views. The [wingbeats and glides](https://camille-le-roy.github.io/MorphoEdit/pdfs/Le%20Roy%20et%20al.%202021%20Adaptive%20evolution%20of%20flight%20in%20Morpho%20butterflies.pdf#page=2) give way to a [pause on a moving leaf](../src/world/butterfly-visit.ts). A flower can also be a perch. Morphos often [feed on fruit](https://www.amnh.org/exhibitions/butterflies/butterfly-behavior).
 - **Birds.** The hummingbirds revisit a [sequence of flowers](https://pmc.ncbi.nlm.nih.gov/articles/PMC8979907/) and vary the time spent feeding. [Rapid head turns and periods of steady gaze in lovebirds](https://pubmed.ncbi.nlm.nih.gov/26107413/) inspired the timing of the perched parrots.
+- **Perch to perch.** A crouch and push from the toes precede the first power stroke. [Parrotlet takeoffs and landings](https://www.nature.com/articles/s41467-019-13347-3), [foot placement](https://pmc.ncbi.nlm.nih.gov/articles/PMC6684272/) and [turns in rose-breasted cockatoos](https://sicb.org/abstracts/low-speed-turning-kinematics-of-the-rose-breasted-cockatoo/) informed the motion. The birds on the trail are a [scarlet macaw](https://parrots.org/encyclopedia/scarlet-macaw/) and a [toco toucan](https://ielc.libguides.com/sdzg/factsheets/toco-toucan). Both use the same [linked joints](../src/world/flight-skeleton.ts), with their own wing shape, cadence, glide and approach to the branch.
 - **Dart frog.** The frog [tracks a passing fly](../src/world/foraging.ts) and briefly taps a hind toe. [Parrish and Fischer](https://onlinelibrary.wiley.com/doi/full/10.1111/eth.13465) measured more tapping during feeding and found that the surface under the frog mattered.
 - **Lagoon.** The split blades, toothed edges and white flowers of the [water lilies](../src/world/water-lilies.ts) follow [Kew’s description of Nymphaea ampla](https://powo.science.kew.org/taxon/urn%3Alsid%3Aipni.org%3Anames%3A605494-1/general-information). Some [dragonflies](https://australian.museum/learn/species-identification/ask-an-expert/what-do-dragonflies-and-damselflies-look-like/) return to a favourite perch and rest with wings outstretched. Two do this in the lagoon. The others patrol the water.
 - **Parrotfish.** The [two fish over the sand](../src/world/grazers.ts) angle their beaks toward the tops of algae-covered rocks, take a few bites and swim a circuit. The movement draws on [Wainwright and Price’s description of grazing on rocky surfaces](https://fishlab.ucdavis.edu/wp-content/uploads/sites/397/2018/06/WainwrightPrice2018.pdf).
 - **Dolphins and turtles.** The calf eases its tail stroke alongside the adult, inspired by [echelon swimming](https://besjournals.onlinelibrary.wiley.com/doi/10.1111/j.1365-2435.2007.01353.x). The turtle draws on studies of [green turtle strokes](https://www.nature.com/articles/s41598-022-21459-y) and [steering with the rear flippers](https://pmc.ncbi.nlm.nih.gov/articles/PMC13168891/).
+- **Humpbacks.** [Individual fluke patterns](https://www.fisheries.noaa.gov/species/humpback-whale) inspired the differences between the two whales. A slow bank travels down the spine in response to a tap. During a lunge, the calf follows a wider course and catches up while the adult filters. The adult's lunge draws on observations of [head elevation](https://pubmed.ncbi.nlm.nih.gov/32863564/) and [flipper use](https://pubmed.ncbi.nlm.nih.gov/28697357/).
+- **Jellies.** The translucent bell and internal horseshoes of a [moon jelly](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/moon-jelly) and the long tentacles of a [sea nettle](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/sea-nettle) informed two of the [bell and arm shapes](../src/world/jelly-form.ts). A third has a spotted bell and short, ruffled arms.
 - **Manta.** [NOAA’s identification photographs](https://flowergarden.noaa.gov/science/mantacatalog.html) and the [Hawaiʻi field guide](https://dar.hawaii.gov/learn-explore/species/sharks-and-rays/giant-oceanic-manta-ray/) informed the markings, forward mouth and paired head fins. The [wing motion](../src/world/ray-wings.ts) scales the measured [fin excursion and glide](https://www.mdpi.com/2226-4310/3/3/20) to the disc width. The small striped fish on the underside is a [remora](https://research.mantatrust.org/msci-drapella-2016). Its [adhesive disc](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sharksucker/) stays against the skin as its tail moves.
+
+### Humpback feeding pass
+
+Enter [Experience](https://mobahug.github.io/gaborulenius_new/#experience) and hold the view for several seconds. The encounter runs once per passage. Leaving open water resets it. Scrubbing back a short distance keeps the current feeding phase.
+
+- The [Blender tool](../tools/rorqual.py) separates the lips along the original sculpt, closes the mouth interior and creates two racks of 288 tapered baleen plates. The upper jaw carries the plates. [The National Park Service’s humpback guide](https://www.nps.gov/places/humpback-whale.htm) describes the baleen and the throat grooves.
+- The [throat envelopes](../tools/rorqual.py) use the two quarter ellipses in [Shadwick et al., figure 1](https://repository.si.edu/bitstream/handle/10088/21916/paleo_Shadwick_et_al._2013_JEB.pdf#page=2) as a starting point. The radii and weights fit a partial gulp on this particular 14 m mesh. The paper describes a general rorqual model. The forward and rear parts of the pouch widen and descend at different times. The [grooves](../src/world/cetacean-skin.ts) follow the stretching skin.
+- The [animation](../src/world/feeding.ts) takes 2.38 seconds to open and 1.69 seconds to close around the water. A narrow gap remains as the pouch drains over 15.61 seconds. These timings use means from [Elwen et al.’s underwater observations of three complete lunges](https://onlinelibrary.wiley.com/doi/full/10.1111/mms.70096). Prey, angle and the short hold at full gape are choices for this scene.
+- The [sardines](../src/world/bait-ball.ts) follow an independent rolling school. An escape response propagates from its edge, inspired by [research on prey responding to an approaching whale](https://pmc.ncbi.nlm.nih.gov/articles/PMC6955359/). Capture depends on crossing the space between the animated lips. The [feeding tests](../tests/unit/feeding.spec.ts) measure the shipped mesh, filtration gap, escape turns and the number of fish overtaken on desktop and phone layouts.
 
 ## Editable wildlife rigs
 
@@ -76,6 +88,17 @@ npm run check
 ```
 
 If you change a mesh, check its [eye coordinates](../src/world/eyes.ts), [bubble outlet](../src/world/rig.ts) and [moving touch targets](../src/world/swimmer-contact.ts). The tests sample vertices on the shipped GLBs through complete strokes. Run `npm run media` after visual changes to refresh the fallback views.
+
+### Reef fish detail
+
+The [detail tool](../tools/packing/fish-detail.mjs) takes a single-mesh portfolio fish in the original normalized layout and adds a distant mesh sharing the same position, normal, UV and image data. The four single-mesh inputs are available in [the previous release](https://github.com/mobahug/gaborulenius_new/tree/19e239ae38092cb41c8304e476a21451c16b8615/public/models). After installing the packing dependencies above, use a separate input path for each model.
+
+```sh
+node tools/packing/fish-detail.mjs .work/clownfish.glb public/models/clownfish.glb
+node tools/packing/fish-detail.mjs .work/butterflyfish.glb public/models/butterflyfish.glb
+node tools/packing/fish-detail.mjs .work/idol.glb public/models/idol.glb
+node tools/packing/fish-detail.mjs .work/parrotfish.glb public/models/parrotfish.glb
+```
 
 ## Coral specimens
 
@@ -128,5 +151,7 @@ These models and the material maps below come from [Poly Haven under CC0](https:
 The [ImageGen prompts](artwork.md) document the original textures and Quick read illustrations. The social card and fallback images are direct captures of the finished Three.js world, regenerated by `npm run media`.
 
 [Soundscape](../src/audio) synthesizes the sound effects using Web Audio. All procedural voices and effects run locally. The six [humpback phrases](../src/audio/whales.ts) use original pitch and amplitude curves, filtered noise and stereo reflections. The National Park Service’s [Glacier Bay hydrophone recordings](https://www.nps.gov/glba/learn/nature/soundclips.htm) informed the timing and harmonic balance of the contact calls. The [frog trill](../src/audio/dart-trill.ts) follows [measurements of the quiet pulsed calls of Dendrobates tinctorius](https://pmc.ncbi.nlm.nih.gov/articles/PMC6753930/). The [perched bird voices](../src/audio/bird-call.ts) draw on descriptions of the [scarlet macaw](https://parrots.org/encyclopedia/scarlet-macaw/) and [toco toucan](https://ielc.libguides.com/sdzg/factsheets/toco-toucan). No field recordings are bundled.
+
+On the [final stretch](../src/world/surfacing.ts), the same surface crossings drive the spray, rings and [splash sounds](../src/audio/water.ts). A smaller dolphin displaces less water. The surfacing whale releases a brief rush of air followed by a quieter intake, informed by [above-water recordings of humpback breathing](https://pubmed.ncbi.nlm.nih.gov/40167347/). These sounds share the surf volume control and fade out on a dive.
 
 The self-hosted Cormorant Garamond and DM Sans fonts are provided through Fontsource under the SIL Open Font License. The [bundled notices](../public/third-party-notices.txt) include the licenses of the fonts, Three.js, meshoptimizer and the Vite runtime.

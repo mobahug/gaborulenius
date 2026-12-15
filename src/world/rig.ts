@@ -57,9 +57,9 @@ export function articulated(
 
 // A responding animal can return an animated point for a bubble trail.
 export type Responses = WeakMap<Object3D, (frame: Frame) => Object3D | void>;
-export type SwimmingRig = ReturnType<typeof instance>;
+export type SwimmingRig = ReturnType<typeof swimInstance>;
 
-function instance(
+export function swimInstance(
   name: Swimmer,
   source: Group,
   clip: AnimationClip,
@@ -96,7 +96,13 @@ function instance(
     head.worldToLocal(outlet.position);
   }
   head.add(outlet);
-  return { animal, skeleton, swim: animateRig(skeleton, clip), outlet };
+  return {
+    animal,
+    skeleton,
+    swim: animateRig(skeleton, clip),
+    outlet,
+    material,
+  };
 }
 
 export function riggedAnimals(
@@ -109,9 +115,11 @@ export function riggedAnimals(
   attach: (rig: SwimmingRig, index: number) => void,
 ) {
   res.rig(name, ({ scene: source, skin, clip }) => {
-    const material = animalMaterial(skin, name, env);
     for (let i = 0; i < count; i++) {
-      const rig = instance(name, source, clip, material);
+      // The texture and shader program are shared. Each rig keeps a
+      // constant ID so its markings survive cloning and changes of pose.
+      const material = animalMaterial(skin, name, env, i);
+      const rig = swimInstance(name, source, clip, material);
       swimmerContact(swimmers, rig.animal, name);
       scene.add(rig.animal);
       attach(rig, i);

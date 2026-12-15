@@ -128,20 +128,19 @@ export function direct(
     const previous = points;
     // Keep the last real viewport while a window is between surfaces.
     if (previous.length && (innerWidth <= 1 || innerHeight <= 1)) return;
+    const viewportChanged = width !== innerWidth || height !== innerHeight;
     height = window.innerHeight;
     points = chapters.map((c) => c.offsetTop);
-    // Keep a chapter anchored on rotation unless a new scroll or link has
-    // already chosen another position before the resize event was delivered.
-    const expected = clamp(
-      lastY,
-      0,
-      Math.max(0, document.documentElement.scrollHeight - height),
-    );
+    // Rotation can clamp scroll to the old page or an intermediate size
+    // for which no resize event was sent. Keep the fractional chapter
+    // unless a gesture or a link has already chosen a new position.
+    const y = window.scrollY;
+    const clamped = viewportChanged && y < lastY && !controls.inputPending();
     if (
       previous.length &&
       previous[1] !== points[1] &&
       lastInput > 0 &&
-      Math.abs(window.scrollY - expected) < 2
+      (Math.abs(y - lastY) < 2 || clamped)
     ) {
       const before = Math.floor(lastInput);
       const span = (points[before + 1] ?? points[before]) - points[before];
@@ -149,6 +148,9 @@ export function direct(
         top: points[before] + span * (lastInput - before),
         behavior: "instant",
       });
+      // Another resize can arrive before tick. Recognise this adjustment
+      // as our own while preserving a subsequent scroll by the visitor.
+      lastY = window.scrollY;
     }
     // Mobile browser bars can animate the viewport height while leaving
     // the scroll track (svh) untouched. Follow the aspect ratio each frame
@@ -184,17 +186,15 @@ export function direct(
     const side = now === 5 || now === 3 ? "left" : "right";
     const direction = mobilePane && now !== 1 ? "top" : side;
     tint.style.background =
-      now === 0
+      now === 0 || now === 6
         ? ""
-        : now === 6
-          ? "radial-gradient(ellipse 66% 52% at center, #001527cc 5%, #06173570 60%,transparent)"
-          : mobilePane && now !== 1
-            ? "linear-gradient(to top,#001018f2 4%,#001520c9 33%,#01172a84 52%,transparent 73%)"
-            : narrow.matches && !mobilePane
-              ? `linear-gradient(to ${side},#001716ed,#001716a8 49%,transparent 99%)`
-              : mobilePane && now === 1
-                ? "linear-gradient(180deg,transparent 11%,#00100e18 30%,#061914a1 43%,#001510c9 62%,transparent 98%),linear-gradient(to right,#001612ce,#031c154a 62%,transparent 77%)"
-                : `linear-gradient(to ${direction},#001519ea 3%,#001514b8 31%,#001a175e 49%,transparent 73%)`;
+        : mobilePane && now !== 1
+          ? "linear-gradient(to top,#001018f2 4%,#001520c9 33%,#01172a84 52%,transparent 73%)"
+          : narrow.matches && !mobilePane
+            ? `linear-gradient(to ${side},#001716ed,#001716a8 49%,transparent 99%)`
+            : mobilePane && now === 1
+              ? "linear-gradient(180deg,transparent 11%,#00100e18 30%,#061914a1 43%,#001510c9 62%,transparent 98%),linear-gradient(to right,#001612ce,#031c154a 62%,transparent 77%)"
+              : `linear-gradient(to ${direction},#001519ea 3%,#001514b8 31%,#001a175e 49%,transparent 73%)`;
   }
 
   function scrollCopy(p: number, dt: number) {
@@ -253,11 +253,12 @@ export function direct(
         engine.resize(pendingSize === "lens");
         pendingSize = undefined;
       }
+      intro?.transfer(current);
       engine.draw(current);
       if (stage.hidden) {
         stage.hidden = false;
         layers.hidden = true;
-        intro?.reveal();
+        intro?.reveal(current.time);
       }
     } else if (changed || !stage.hidden) {
       stage.hidden = true;

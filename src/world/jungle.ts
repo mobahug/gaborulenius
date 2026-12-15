@@ -14,6 +14,7 @@ import { vegetation } from "./plants";
 import { baskingLeaves, type Roost } from "./roosts";
 import { epiphytes } from "./flowers";
 import { bank, coastline, ledges } from "./terrain";
+import { landingBranch } from "./perch";
 import { trailX, waterY } from "./route";
 import { length } from "./bridge";
 
@@ -51,7 +52,7 @@ export function forest(
     fig(-3.886, -10.539, 12.2, 1.028, 1.86);
     const trailFig = fig(3.836, -10.711, 11.02, 0.746, -1.13);
     fig(4.202, -3.93, 11.445, 0.59, -1.323);
-    fig(-4.438, -0.71, 12.731, 0.602, 0.623);
+    const canopyFig = fig(-4.438, -0.71, 12.731, 0.602, 0.623);
     fig(-4.64, 33.65, 10.02, 0.871, 0.791);
     fig(3.88, 34.388, 10.621, 0.72, -0.671);
     // Entwined lianas across the near arch, with occasional drops.
@@ -294,6 +295,12 @@ export function forest(
     crown(gorgeFig[15], 3.62, 9);
     crown(gorgeFig[14], 2.96, 7);
     const roosts = baskingLeaves(set, branches, perches);
+    const bankFig = fig(-11.476, 23.849, 13.135, 0.892, 1.162);
+    const high = landingBranch(branches, canopyFig[3], "macaw");
+    const low = landingBranch(branches, bankFig[7], "toucan");
+    rosette(high, 0.394);
+    rosette(low, 0.568);
+    garden.hang(low, 2.146, 0.421, 0);
     sites = {
       nectar,
       perches,
@@ -354,9 +361,9 @@ export function forest(
   const fall = dusk ? undefined : fallingLeaves(scene, set.locate("heliconia"));
   return {
     sites,
-    draw(frame: Frame) {
-      sway();
-      shade?.();
+    draw(frame: Frame, bottom = 0) {
+      sway(true, 1, bottom);
+      shade?.(true, 1, bottom);
       fall?.(frame);
     },
   };

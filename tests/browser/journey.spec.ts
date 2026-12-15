@@ -93,6 +93,10 @@ test("the live world draws moving 3D geometry with no scenery plates", async ({
     expect(first.equals(second), "animated scenery at chapter " + chapter).toBe(
       false,
     );
+    const error = await stage.evaluate((canvas: HTMLCanvasElement) =>
+      canvas.getContext("webgl2")!.getError(),
+    );
+    expect(error, "WebGL state at " + stops[chapter]).toBe(0);
   }
   expect(
     await page.evaluate(() => Reflect.get(window, "maxSize")),
@@ -178,6 +182,63 @@ test("rotation keeps the last phone frame until the replacement is drawn", async
   expect(sizes.pending).toEqual(sizes.original);
   expect(sizes.drawn).toEqual([844, 390]);
   expect(sizes.lit).toBe(true);
+});
+
+test("successive layouts before one paint keep the chapter unless the visitor navigates", async ({
+  page,
+}) => {
+  await page.goto("/#experience");
+  await at(page, "experience");
+  const positions = await page.evaluate(() => {
+    // Rotation and browser chrome can reflow the scroll track twice
+    // before requestAnimationFrame records the first adjusted position.
+    const chapters = document.querySelectorAll<HTMLElement>(".chapter");
+    const resize = (height: number) => {
+      for (const section of chapters)
+        if (section.id !== "contact") section.style.height = height + "px";
+      window.dispatchEvent(new Event("resize"));
+      return scrollY;
+    };
+    const first = resize(1740);
+    const second = resize(1920);
+    window.scrollTo(0, 1000);
+    const afterScroll = resize(2010);
+    return { first, second, afterScroll };
+  });
+  expect(positions).toEqual({ first: 6960, second: 7680, afterScroll: 1000 });
+});
+
+test("the shore stays anchored when a rotation clamps scroll before layout", async ({
+  page,
+}) => {
+  await page.goto("/#contact");
+  await at(page, "contact");
+  const positions = await page.evaluate(() => {
+    const resize = (width: number, height: number, span: number) => {
+      Object.defineProperties(window, {
+        innerWidth: { configurable: true, value: width },
+        innerHeight: { configurable: true, value: height },
+      });
+      document
+        .querySelectorAll<HTMLElement>(".chapter:not(.contact)")
+        .forEach((section) => (section.style.height = span + "px"));
+      window.dispatchEvent(new Event("resize"));
+      return scrollY;
+    };
+    // WebKit can fit the taller window against the previous page height
+    // before resolving the new viewport units on the chapters.
+    window.scrollTo(0, document.documentElement.scrollHeight - 900);
+    const tall = resize(1440, 900, 2700);
+    // Chromium can clamp to an intermediate landscape height and only
+    // report the final portrait size to the page.
+    window.scrollTo(0, 7020);
+    const portrait = resize(390, 844, 2110);
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
+    window.scrollTo(0, 1000);
+    const manual = resize(844, 390, 1170);
+    return { tall, portrait, manual };
+  });
+  expect(positions).toEqual({ tall: 16200, portrait: 12660, manual: 1000 });
 });
 
 test("sliding browser bars resize the drawing buffer only after settling", async ({

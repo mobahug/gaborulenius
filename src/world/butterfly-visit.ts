@@ -1,7 +1,10 @@
 import { Vector3 } from "three";
 import { mix, mod, smooth } from "../lib/math";
 import type { Environment } from "./core";
+import { lipHeading, lipSlope } from "./flowers";
 import type { Roost } from "./roosts";
+
+export const firstArrival = 5.831;
 
 // At rest the two hindwings come together. A long, warm spread is
 // followed by a much smaller adjustment before the next flight.
@@ -37,11 +40,17 @@ export function butterflyVisit(
     (pair ? 3.29 : 4.81) + 0.208 * (id % 4) + 0.875 * smooth(1.36, 3.2, reach);
   const period =
     (pair ? 11.784 + 2 * duration : 6.173 + duration) + 0.27 * Math.cos(id);
-  const arrive = mod(5.831 - 3.417 * id, 8.52);
+  const arrive = mod(firstArrival - 3.417 * id, 8.52);
   const across = new Vector3().subVectors(far, first).setY(0).normalize();
   const tangent = new Vector3(side * across.z, 0, -side * across.x)
     .multiplyScalar(pair ? 0.294 : 0.421)
     .addScaledVector(across, pair ? -0.446 : -0.272);
+  const heading = lipHeading(first.x);
+  const inward = new Vector3(-Math.sin(heading), 0, -Math.cos(heading));
+  const lipNormal = inward
+    .clone()
+    .multiplyScalar(-Math.sin(lipSlope))
+    .setY(Math.cos(lipSlope));
   const state = { rest: 0, fold: 0, rise: 0 };
   return (time: number, position: Vector3, forward: Vector3, up: Vector3) => {
     const lap = Math.floor((time - arrive) / period);
@@ -78,12 +87,35 @@ export function butterflyVisit(
       .multiplyScalar(0.5 * sin)
       .addScaledVector(tangent, curve * cos);
     state.rest = 1 - lift;
-    if (leaf) up.lerp(leaf.up, state.rest * (pair ? travel : 1)).normalize();
+    const onLeaf = leaf && (!pair || travel > 0.5);
+    if (onLeaf) up.lerp(leaf.up, state.rest).normalize();
+    else {
+      // Turn into the flower on approach. Match the petal's slope so the
+      // insect sits on its feet with its antennae facing the throat.
+      const turn =
+        1 - smooth(0, 0.583, Math.max(0, Math.min(flight, span - flight)));
+      const yaw = Math.atan2(forward.x, forward.z);
+      const arc = Math.atan2(
+        forward.z * inward.x - forward.x * inward.z,
+        forward.dot(inward),
+      );
+      forward.set(Math.sin(yaw + turn * arc), 0, Math.cos(yaw + turn * arc));
+      up.lerp(lipNormal, state.rest).normalize();
+    }
     state.fold = mix(
       1.35,
       bask(age, seed),
       state.rest * smooth(0, 0.29, age) * (1 - smooth(-0.32, 0, flight)),
     );
+    if (!onLeaf) {
+      // The hindwings stay just apart around the flower's upright
+      // petals. Spread fully on the longer feeding pause.
+      state.fold = mix(
+        state.fold,
+        Math.max(0.13, 0.894 * state.fold - 0.064),
+        state.rest,
+      );
+    }
     return state;
   };
 }

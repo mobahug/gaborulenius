@@ -1,4 +1,6 @@
 import type { Responses } from "./rig";
+import { FeedingPass } from "./feeding";
+import { feedingSchool } from "./bait-ball";
 import { humpbacks } from "./humpbacks";
 import { turtle } from "./turtle";
 import { dolphins } from "./dolphins";
@@ -31,17 +33,20 @@ export function marineLife(
     const animal = others.pick(ray);
     if (animal) return responses.get(animal)?.(f);
   }
+  const feeding = new FeedingPass();
   const members = [
     turtle(scene, res, env, eye, others, responses),
-    humpbacks(scene, res, env, eye, others, responses),
+    humpbacks(scene, res, env, eye, others, responses, feeding),
     dolphins(scene, res, env, eye, others, responses),
     manta(scene, env, eye, others, responses),
   ];
   const shoals = schools({ scene, res, env, camera: eye, avoid, others });
-  return (f: Frame) => {
+  shoals.push(feedingSchool(scene, res, env, eye, feeding, others));
+  function move(f: Frame) {
     members.forEach((move) => move(f));
     const outlet = interact(f);
     shoals.forEach((move) => move(f));
     return outlet;
-  };
+  }
+  return { move, fins: others.fins };
 }

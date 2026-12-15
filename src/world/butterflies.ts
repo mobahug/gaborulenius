@@ -5,7 +5,8 @@ import {
   type Scene,
   type PerspectiveCamera,
 } from "three";
-import { butterflyVisit } from "./butterfly-visit";
+import { approachTime, introFlight } from "./intro-flight";
+import { firstArrival, butterflyVisit } from "./butterfly-visit";
 import type { Roost } from "./roosts";
 import { clamp, mix, smooth } from "../lib/math";
 import type { Frame } from "../scene/timeline";
@@ -93,7 +94,7 @@ export function butterflies(
     fromRest: false,
     delay: 0,
   }));
-  const { wings, bodies } = morphos(res, env, swarm.length);
+  const { wings, bodies, individual } = morphos(res, env, swarm.length);
   scene.add(wings, bodies);
   const position = new Vector3(),
     right = new Vector3(),
@@ -104,6 +105,8 @@ export function butterflies(
   const stroke = new Color(),
     scale = new Vector3(),
     screen = new Vector3();
+  const guideFlight = introFlight(camera);
+  const visitor = swarm[fliers.length];
   let seen = 0;
   return (f: Frame) => {
     const t = f.time;
@@ -111,12 +114,16 @@ export function butterflies(
     const tap = newPress(f, seen);
     if (tap) seen = f.press!;
     let count = 0;
+    const guide = f.still ? undefined : f.guide;
+    const ageOfGuide = guide ? t - guide.time : Infinity;
+    const arriving = ageOfGuide < approachTime;
     for (const [i, fly] of swarm.entries()) {
       const {
         point: { x, y, z },
         span,
         path,
       } = fly;
+      if (fly === visitor && arriving) continue;
       const distance = camera.position.z - z;
       if (distance < -1.54 || distance > 23) continue;
       const width = span * (1 - smooth(17, 23, distance));
@@ -132,7 +139,9 @@ export function butterflies(
       const dy = 0.301 * Math.cos(rise) + 0.193 * Math.cos(height);
       up.set(0, 1, 0);
       const paused = fly.fromRest ? clamp(t - fly.startled, 0, sortie) : 0;
-      const visit = path?.(t - fly.delay - paused, position, forward, up);
+      const now =
+        fly === visitor && guide ? ageOfGuide - approachTime + firstArrival : t;
+      const visit = path?.(now - fly.delay - paused, position, forward, up);
       if (!visit) {
         const offset = slim * (i === 0 ? 0.621 : 0.326);
         position.set(
@@ -181,6 +190,11 @@ export function butterflies(
         ? circle(position, forward, age, fly.escape)
         : smooth(0, 0.389, age) * (1 - smooth(0.533, 2.272, age));
       const seated = land * (1 - flight);
+      if (loop) {
+        up.x *= 1 - flight;
+        up.z *= 1 - flight;
+        up.normalize();
+      }
       const beat =
         t * (26.73 + 1.754 * (i % 5)) +
         2.37 * Math.sin(t * 1.573 + i) +
@@ -234,8 +248,17 @@ export function butterflies(
       pose.scale(scale.setScalar(width)).setPosition(position);
       wings.setMatrixAt(count, pose);
       wings.setColorAt(count, stroke);
+      individual.setX(count, fly === visitor ? 0 : (i * 0.618034 + 0.214) % 1);
       bodies.setMatrixAt(count++, pose);
     }
+    if (visitor && guide && arriving && ageOfGuide >= 0) {
+      guideFlight(ageOfGuide, guide, visitor.point, visitor.span, pose, stroke);
+      wings.setMatrixAt(count, pose);
+      wings.setColorAt(count, stroke);
+      individual.setX(count, 0);
+      bodies.setMatrixAt(count++, pose);
+    }
+    individual.needsUpdate = true;
     wings.count = bodies.count = count;
     wings.instanceMatrix.needsUpdate = bodies.instanceMatrix.needsUpdate = true;
     if (wings.instanceColor) wings.instanceColor.needsUpdate = true;

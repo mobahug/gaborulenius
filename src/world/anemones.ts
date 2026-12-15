@@ -8,7 +8,7 @@ import { approach, interest, newPress } from "./observe";
 import { bands } from "./waterline";
 import type { Instances } from "./instances";
 import { channel } from "./sea";
-import { floor } from "./seabed";
+import { floor } from "./sand";
 
 // Place a small outcrop at each turn in the channel. The colony roots
 // around the highest vertex of that rock, including on the fallback mesh.

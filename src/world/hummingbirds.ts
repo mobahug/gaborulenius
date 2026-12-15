@@ -26,7 +26,7 @@ export function hummingbirds(
     nectar.forEach((flowers, i) => {
       const bird = new Mesh(
         skin.geometry,
-        animalMaterial(skin, "hummingbird", env),
+        animalMaterial(skin, "hummingbird", env, i),
       );
       bird.name = "Hummingbird";
       scene.add(bird);
@@ -65,7 +65,10 @@ export function hummingbirds(
           5.6,
         );
         const age = time - startled;
-        const flee = smooth(0, 0.419, age) * (1 - smooth(0.756, 2.38, age));
+        const alertness = 0.5 + 0.5 * Math.sin(i * 2.39);
+        const flee =
+          smooth(0, 0.363 + 0.112 * alertness, age) *
+          (1 - smooth(0.617 + 0.278 * alertness, 2.11 + 0.54 * alertness, age));
         const avoid = 1 - smooth(0.684, 1.847, Math.abs(distance));
         // Keep a familiar circuit with variable feeding time at each
         // flower. The clock is strictly increasing, even between visits.

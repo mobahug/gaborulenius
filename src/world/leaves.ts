@@ -2,7 +2,7 @@ import { canopyLayer } from "./sun";
 import { Scene, type PerspectiveCamera } from "three";
 import type { Resources } from "./resources";
 import { type Environment } from "./core";
-import { Instances } from "./instances";
+import { Instances, passages } from "./instances";
 import { surface } from "./mesh";
 import { leafShader } from "./leaf-material";
 
@@ -141,7 +141,7 @@ export function leaves(env: Environment, res: Resources) {
         ...beds[kind][1],
       }),
     );
-    return () => calls.forEach((show) => show());
+    return passages(calls);
   };
   return { locate, install };
 }

@@ -13,7 +13,13 @@ export function rayWings(body: Object3D, swimmers: Swimmers) {
     const keel = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
     const widths = [0.144, 0.112, 0.064];
     widths.forEach((girth, j) =>
-      swimmers.segment(body, keel[j], keel[j + 1], girth),
+      swimmers.segment(
+        body,
+        keel[j],
+        keel[j + 1],
+        girth,
+        j === 2 ? "manta" : undefined,
+      ),
     );
     return {
       side,

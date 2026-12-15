@@ -60,6 +60,40 @@ test("profile, research, work history and all tools can be opened and closed", a
   await expect(dialog).toContainText("React Native");
 });
 
+test("the shore leaves a clear horizon and keeps contact actions above the footer", async ({
+  page,
+}) => {
+  await page.goto("/#contact");
+  await at(page, "contact");
+  for (const [width, height] of [
+    [1440, 900],
+    [1440, 658],
+    [390, 844],
+    [320, 568],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await at(page, "contact");
+    const box = await page.locator(".contact-copy").evaluate((root) => {
+      const rect = (css: string) =>
+        document.querySelector(css)!.getBoundingClientRect();
+      const footer = rect(".copyright");
+      return {
+        top: root.querySelector("h2")!.getBoundingClientRect().top,
+        head: rect(".masthead").bottom,
+        lead: rect(".contact-copy .lead").bottom,
+        email: rect(".contact-copy .email").top,
+        links: rect(".contact-copy .socials").bottom,
+        foot: footer.height ? footer.top : rect(".onward").top,
+      };
+    });
+    expect(box.top).toBeGreaterThan(box.head);
+    expect(box.lead / height).toBeLessThan(0.481);
+    expect(box.email / height).toBeGreaterThan(0.594);
+    expect(box.links).toBeLessThan(box.foot);
+  }
+});
+
 test("contact actions work, reading mode and language changes keep the section", async ({
   page,
 }) => {

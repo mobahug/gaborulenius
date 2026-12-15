@@ -5,7 +5,7 @@ import type { Environment } from "./core";
 import type { Resources } from "./resources";
 import { leafShader } from "./leaf-material";
 import { blade } from "./leaves";
-import { Instances } from "./instances";
+import { Instances, passages } from "./instances";
 import { surface, surfaceSampler } from "./mesh";
 import { waterY } from "./route";
 
@@ -131,7 +131,7 @@ export function hangingGarden(env: Environment, res: Resources, dusk: boolean) {
         maxDistance: i === 3 ? 69 : i === 4 ? 31 : 39,
       }),
     );
-    return () => show.forEach((draw) => draw());
+    return passages(show);
   }
   return { hang, rocks, install };
 }

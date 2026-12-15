@@ -38,6 +38,7 @@ export function birdGaze(
 export function perchedResponse(
   species: PerchedBird,
   camera: PerspectiveCamera,
+  afterCall?: (time: number) => void,
 ) {
   const parrot = species === "macaw";
   const points = parrot
@@ -79,6 +80,7 @@ export function perchedResponse(
         ) {
           reply = f.time;
           f.sound?.(species, f.hitX ?? 0);
+          afterCall?.(f.time);
         }
       }
     }

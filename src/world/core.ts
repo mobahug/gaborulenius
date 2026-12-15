@@ -124,6 +124,7 @@ export function environment() {
     swell: { value: spectrum() },
     screen: { value: new Vector2() },
     lens: { value: new Vector2() },
+    breakers: { value: Array.from({ length: 4 }, () => new Vector4()) },
     clockWater: { value: new Vector4() },
     pointer: { value: new Vector4() },
     sun: { value: new Vector3() },

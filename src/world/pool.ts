@@ -6,12 +6,13 @@ import {
   Scene,
   ShaderMaterial,
   Vector3,
-  WebGLRenderer,
+  type Texture,
   WebGLRenderTarget,
 } from "three";
-import { poolBed } from "./pool-bed";
+import { poolBeds, type WaterRenderer } from "./pool-bed";
 import type { Resources } from "./resources";
 import { waterGLSL, waves } from "./water-shader";
+import { surgeGLSL } from "./plunge-waves";
 import { surface } from "./mesh";
 import { commonGLSL, type Environment } from "./core";
 import { lightingGLSL } from "./sun";
@@ -23,12 +24,12 @@ import type { Frame } from "../scene/timeline";
 
 export function pool(
   env: Environment,
-  renderer: WebGLRenderer,
-  res: Resources,
+  renderer: WaterRenderer,
+  res: Pick<Resources, "get">,
 ) {
-  const beds: ReturnType<typeof poolBed>[] = [];
-  function prepare(trail: Scene, beach: Scene) {
-    beds.push(poolBed(renderer, trail, false), poolBed(renderer, beach, true));
+  let beds: Texture[] = [];
+  async function prepare(trail: Scene, beach: Scene) {
+    beds = await poolBeds(renderer, trail, beach);
   }
   const mirror = new WebGLRenderTarget(1, 1);
   const interaction = splashes(env);
@@ -49,6 +50,7 @@ export function pool(
       uniforms: {
         ...env,
         bottomMap: { value: beds[0] },
+        foamMap: { value: res.get("aeration") },
         gravel: { value: res.get("gravel") },
         ...interaction.uniforms,
         reflection: { value: mirror.texture },
@@ -58,6 +60,7 @@ export function pool(
       vertexShader:
         commonGLSL +
         waves +
+        surgeGLSL +
         wavePatchGLSL +
         `
       varying vec3 vWorld;
@@ -66,7 +69,7 @@ export function pool(
         p.z+=cameraPosition.z;
         float reach=distance(p.xz,cameraPosition.xz);
         float amount=smoothstep(.058,.367,cameraPosition.y+5.33);
-        p.y+=wake(p.xz)*(.42+.58*amount)*(1.-smoothstep(27.,60.,reach));
+        p.y+=(wake(p.xz)+plunge(p.xz))*(.42+.58*amount)*(1.-smoothstep(27.,60.,reach));
         p.y+=disturbance(p.xz).x*.68;
         vWorld=p;
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);

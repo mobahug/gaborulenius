@@ -10,6 +10,7 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).parent))
 from wildlife_rig import WildlifeRig, smooth
+from rorqual import HINGE, mouth
 
 whale = WildlifeRig("Megaptera novaeangliae", "Megaptera", "Humpback")
 body = whale.body
@@ -21,9 +22,13 @@ reduce.ratio = 56200 / len(body.data.polygons)
 reduce.use_collapse_triangulate = True
 bpy.ops.object.modifier_apply(modifier=reduce.name)
 
+oral_weights = mouth(body)
 bone = whale.begin()
 bone("Chest", (0, -2.6, 2.45), (0, 0, 2.075))
 bone("Head", (0, -2.6, 2.45), (0, -6.86, 3.3), "Chest")
+bone("Mandible", HINGE, (0, -6.834, 3.491), "Head")
+bone("Throat", (0, -1.434, 1.126), (0, -4.29, 1.91), "Chest")
+bone("Gular", (0, -3.217, 1.737), (0, -5.974, 2.752), "Chest")
 spine = ["Lumbar", "Tail.A", "Tail.B", "Peduncle", "Flukes"]
 axis = [(0, 2.075), (1.51, 2.018), (3.15, 2.014), (4.72, 2.205), (6.02, 2.817), (6.91, 3.65)]
 for i, name in enumerate(spine):
@@ -37,7 +42,7 @@ for sign, side in ((-1, ".L"), (1, ".R")):
     bone("Wrist"+side, wrist, tip, "Pectoral"+side)
 groups = whale.bind()
 
-# Per-vertex envelopes across each peduncle segment. Chest and jaw are stiff.
+# Per-vertex envelopes across each peduncle segment and the feeding apparatus.
 # A separate shoulder mask keeps the upward pectoral stroke off the ribs.
 for v in body.data.vertices:
     x, y, z = v.co
@@ -50,8 +55,20 @@ for v in body.data.vertices:
         groups["Pectoral"+side].add([v.index], arm*(1-wrist), 'REPLACE')
         if wrist > 0:
             groups["Wrist"+side].add([v.index], arm*wrist, 'REPLACE')
-    weight = 1.-arm
-    weights = [("Head", 1.-smooth(-3.56, -1.873, y))]
+    jaw, pouch, gular, cheek = oral_weights(v)
+    # Let the outer margin move with the pectoral fin, leaving the
+    # expansion on the chest side of the shoulder joint.
+    if arm > 0:
+        pouch *= 1 - arm
+        gular *= 1 - arm
+    if jaw > .00001:
+        groups["Mandible"].add([v.index], jaw, 'REPLACE')
+    if pouch > .00001:
+        groups["Throat"].add([v.index], pouch, 'REPLACE')
+    if gular > .00001:
+        groups["Gular"].add([v.index], gular, 'REPLACE')
+    weight = max(0., 1.-arm-jaw-pouch-gular)
+    weights = [("Head", (1.-smooth(-3.56, -1.873, y))*(1.-.88*cheek))]
     for j in range(len(spine)-1, -1, -1):
         half = .68 if j != 4 else .463
         center = axis[j][0]
@@ -61,6 +78,15 @@ for v in body.data.vertices:
         if fraction * weight > 0.00001:
             groups[group].add([v.index], fraction*weight, 'REPLACE')
         weight *= 1.-fraction
+    # Match the four joint slots of the browser rig in the editable
+    # model too, where the edge of a cheek overlaps the shoulder.
+    if len(v.groups) > 4:
+        influences = sorted(((link.weight, link.group) for link in v.groups), reverse=True)
+        for _, index in influences[4:]:
+            body.vertex_groups[index].remove([v.index])
+        total = sum(w for w, _ in influences[:4])
+        for w, index in influences[:4]:
+            body.vertex_groups[index].add([v.index], w/total, 'REPLACE')
 
 pose = whale.pose
 # Two phase-lagged strokes per glide. The pectoral fins bank once while

@@ -2,7 +2,7 @@ import { Color, Vector3, type PerspectiveCamera, type Scene } from "three";
 import { random } from "../lib/math";
 import type { Environment } from "./core";
 import { leafShader } from "./leaf-material";
-import { Instances } from "./instances";
+import { Instances, passages } from "./instances";
 import { stone, surface, surfaceSampler } from "./mesh";
 import type { Resources } from "./resources";
 import { trailX } from "./route";
@@ -112,5 +112,5 @@ export function stepLitter(
     }
     for (const mat of mats) draws.push(mat.passage(scene, cam, nearby));
   });
-  return () => draws.forEach((draw) => draw());
+  return passages(draws);
 }

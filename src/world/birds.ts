@@ -17,7 +17,7 @@ import { hummingbirds } from "./hummingbirds";
 import { rootedBough } from "./perch";
 import { Branches } from "./mesh";
 import { animalMaterial } from "./animal-material";
-import { perchedResponse } from "./perched-response";
+import { birdFlight } from "./bird-flight";
 import { wood } from "./wood";
 import { epiphytes } from "./flowers";
 import { leaves } from "./leaves";
@@ -95,8 +95,7 @@ function macaw(
   foliage.locate("petal").add(tree);
   tree.add(new Mesh(limb.geometry(), timber));
   const pivot = new Group();
-  tree.add(pivot);
-  scene.add(tree);
+  scene.add(tree, pivot);
   let bird: Mesh<Specimen["geometry"], ShaderMaterial> | undefined;
   res.load("macaw", (skin) => {
     bird = new Mesh(skin.geometry, animalMaterial(skin, "macaw", env));
@@ -104,10 +103,11 @@ function macaw(
     bird.position.set(0.022, 0.255, -0.323);
     pivot.add(bird);
   });
-  const respond = perchedResponse("macaw", camera);
+  const travel = birdFlight(pivot, env, camera, "macaw");
   return (f: Frame) => {
     const { time, p } = f;
     tree.visible = p < 0.41;
+    pivot.visible = tree.visible;
     if (!tree.visible) return;
     const narrow = 1 - smooth(0.53, 1.37, camera.aspect);
     const scale = mix(0.96, 0.827, narrow);
@@ -120,7 +120,8 @@ function macaw(
     );
     tree.scale.set(scale + narrow * 0.18, scale, scale);
     connect(camera.aspect);
-    pivot.scale.x = scale / tree.scale.x;
+    pivot.position.copy(tree.position);
+    pivot.scale.setScalar(scale);
     const breathe = time * 1.34 + 0.421;
     pivot.rotation.set(
       0.019 * Math.cos(breathe),
@@ -128,7 +129,7 @@ function macaw(
       -0.024 + 0.011 * Math.sin(breathe),
       "YXZ",
     );
-    if (bird) pivot.rotation.x += 0.076 * respond(bird, f);
+    if (bird) travel(bird, f);
   };
 }
 
@@ -234,7 +235,7 @@ function toucan(
     animal.position.set(0, 0.361, 0.238);
     pivot.add(animal);
   });
-  const respond = perchedResponse("toucan", camera);
+  const travel = birdFlight(pivot, env, camera, "toucan");
   return (f: Frame) => {
     const narrow = 1 - smooth(0.56, 1.261, camera.aspect);
     const dx = narrow * 0.463;
@@ -242,16 +243,16 @@ function toucan(
     connect(camera.aspect);
     if (!animal) return;
     pivot.position.copy(position).add(limb.position);
-    const look = respond(animal, f);
     const t = f.time * 0.743;
     pivot.scale.setScalar(0.874 + narrow * 0.135);
     pivot.rotation.set(
-      0.033 * Math.sin(t * 2.35) - 0.085 * look,
-      -1.155 + 0.054 * Math.sin(t) + 0.115 * look,
+      0.033 * Math.sin(t * 2.35),
+      -1.155 + 0.054 * Math.sin(t),
       0.039 * Math.sin(t * 2),
       "YXZ",
     );
-    pivot.visible = f.p < 1.285;
+    pivot.visible = f.p < 1.423;
+    if (pivot.visible) travel(animal, f);
   };
 }
 
