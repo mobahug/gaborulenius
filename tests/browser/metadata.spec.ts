@@ -22,6 +22,16 @@ for (const [lang, file, card] of [
         "href",
         SITE_URL + file,
       );
+      // Keep the display face first even when Vite reads the body font faster.
+      const fonts = await page
+        .locator('link[rel="preload"][as="font"][crossorigin]')
+        .evaluateAll((links) =>
+          links.map((font) => (font as HTMLLinkElement).href),
+        );
+      expect(fonts).toEqual([
+        expect.stringContaining("/cormorant-garamond-latin-wght-normal-"),
+        expect.stringContaining("/dm-sans-latin-wght-normal-"),
+      ]);
       const title = await page.title();
       const meta = (key: string) =>
         page

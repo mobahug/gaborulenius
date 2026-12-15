@@ -69,7 +69,7 @@ function versions() {
     "compact/scene",
   ]) {
     const folder = new URL("./public/" + dir + "/", import.meta.url);
-    for (const file of readdirSync(folder)) {
+    for (const file of readdirSync(folder).sort()) {
       if (!/\.(glb|webp)$/.test(file)) continue;
       const hash = createHash("sha256")
         .update(readFileSync(new URL(file, folder)))
@@ -127,6 +127,9 @@ export default defineConfig({
               (name) =>
                 name.includes("-latin-wght-normal-") && name.endsWith(".woff2"),
             )
+            // Vite emits these assets as their reads finish. Keep the
+            // display face first on every platform and in both documents.
+            .sort()
             .map(
               (file) =>
                 `<link rel="preload" as="font" type="font/woff2" crossorigin href="./${file}">`,
