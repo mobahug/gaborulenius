@@ -1,6 +1,6 @@
 # Gábor Ulenius
 
-[Open the portfolio](https://mobahug.github.io/gaborulenius_new/) · [Play the journey](https://mobahug.github.io/gaborulenius_new/?tour) · [Quick read](https://mobahug.github.io/gaborulenius_new/?read) · [Suomeksi](https://mobahug.github.io/gaborulenius_new/fi.html)
+[Open the portfolio](https://mobahug.github.io/gaborulenius/) · [Play the journey](https://mobahug.github.io/gaborulenius/?tour) · [Quick read](https://mobahug.github.io/gaborulenius/?read) · [Suomeksi](https://mobahug.github.io/gaborulenius/fi.html)
 
 A bilingual portfolio that follows a trail from the rainforest to the sea. The main view uses native scrolling, Three.js and Web Audio. Artwork, models, fonts and portfolio content are served locally. The only embedded video is the Hive Helsinki reference in the timeline. It loads from YouTube on request. The journey itself runs without video, API keys or a backend.
 
@@ -71,8 +71,8 @@ To update just the water passages, run `npm run media -- --only=lagoon,arch,fish
 To audit the published page, run the following commands with Chrome available. The first uses Lighthouse’s mobile defaults. Repeat with `fi.html` or `?read` appended to the URL to check another entry point.
 
 ```sh
-npx lighthouse@13.8.0 https://mobahug.github.io/gaborulenius_new/ --chrome-flags="--headless=new" --output-path=/tmp/portfolio-mobile.html
-npx lighthouse@13.8.0 https://mobahug.github.io/gaborulenius_new/ --chrome-flags="--headless=new" --preset=desktop --output-path=/tmp/portfolio-desktop.html
+npx lighthouse@13.8.0 https://mobahug.github.io/gaborulenius/ --chrome-flags="--headless=new" --output-path=/tmp/portfolio-mobile.html
+npx lighthouse@13.8.0 https://mobahug.github.io/gaborulenius/ --chrome-flags="--headless=new" --preset=desktop --output-path=/tmp/portfolio-desktop.html
 ```
 
 Also time a cold visit until the first live frame, and test the full journey. Lighthouse measures the opening interface. It does not measure a complete 90-second trip through the world.
@@ -81,7 +81,7 @@ Also time a cold visit until the first live frame, and test the full journey. Li
 
 [Publish portfolio](.github/workflows/pages.yml) runs on pushes to `main` and can also be started in GitHub Actions. It installs the locked dependencies on Node 24, checks formatting, runs Knip and the unit suite, then type-checks and builds the site. Only the `dist/` artifact goes to GitHub Pages. Run `npm run check` locally for the extra browser coverage before pushing.
 
-Asset paths are relative so the same build can live under a project path. Before publishing elsewhere, set `SITE_URL` in [src/content/seo.ts](src/content/seo.ts) to the public address with a trailing slash. It currently targets `https://mobahug.github.io/gaborulenius_new/`. Vite builds an English `index.html` and a Finnish `fi.html` with their own copy, canonical URLs, language alternates, profile and project data, and sharing images. Both provide a readable portfolio without JavaScript. The build also generates `sitemap.xml` and `robots.txt`.
+Asset paths are relative so the same build can live under a project path. Before publishing elsewhere, set `SITE_URL` in [src/content/seo.ts](src/content/seo.ts) to the public address with a trailing slash. It currently targets `https://mobahug.github.io/gaborulenius/`. Vite builds an English `index.html` and a Finnish `fi.html` with their own copy, canonical URLs, language alternates, profile and project data, and sharing images. Both provide a readable portfolio without JavaScript. The build also generates `sitemap.xml` and `robots.txt`.
 
 ## Edit the experience
 

@@ -1,8 +1,8 @@
 # Portfolio assets
 
-The English and Finnish content, screenshots, portraits and two decorative leaf silhouettes in Quick read come from [Gábor’s earlier portfolio](https://github.com/mobahug/gaborulenius/tree/e3dbd1bcbc7f4451c793be47921f445a5a5c13ef). These remain the owner’s portfolio materials.
+The English and Finnish content, screenshots, portraits and two decorative leaf silhouettes in Quick read come from [Gábor’s earlier portfolio](https://github.com/mobahug/gaborulenius_2026/tree/e3dbd1bcbc7f4451c793be47921f445a5a5c13ef). These remain the owner’s portfolio materials.
 
-The source is the revision used by the [Pages deployment](https://github.com/mobahug/gaborulenius/commit/88de9a6ef8a52badb24dbba4d13cd9d19010560e). Both languages keep the profile and story, work and education history, the four work projects, the certification, The Explorer with twelve original screenshots, Neural Decompiler, the full skills list, article references and contact links. The journey has shorter introductions. Open the corresponding details for the full text. Compact reading and printing use the same content data. [Content tests](../tests/unit/content.spec.ts) check both languages, the project assets and section links.
+The source is the revision used by the [Pages deployment](https://github.com/mobahug/gaborulenius_2026/commit/88de9a6ef8a52badb24dbba4d13cd9d19010560e). Both languages keep the profile and story, work and education history, the four work projects, the certification, The Explorer with twelve original screenshots, Neural Decompiler, the full skills list, article references and contact links. The journey has shorter introductions. Open the corresponding details for the full text. Compact reading and printing use the same content data. [Content tests](../tests/unit/content.spec.ts) check both languages, the project assets and section links.
 
 ## Wildlife
 
@@ -51,7 +51,7 @@ The studies and field guides below informed the animation. Visit lengths, animal
 
 ### Humpback feeding pass
 
-Enter [Experience](https://mobahug.github.io/gaborulenius_new/#experience) and hold the view for several seconds. The encounter runs once per passage. Leaving open water resets it. Scrubbing back a short distance keeps the current feeding phase.
+Enter [Experience](https://mobahug.github.io/gaborulenius/#experience) and hold the view for several seconds. The encounter runs once per passage. Leaving open water resets it. Scrubbing back a short distance keeps the current feeding phase.
 
 - The [Blender tool](../tools/rorqual.py) separates the lips along the original sculpt, closes the mouth interior and creates two racks of 288 tapered baleen plates. The upper jaw carries the plates. [The National Park Service’s humpback guide](https://www.nps.gov/places/humpback-whale.htm) describes the baleen and the throat grooves.
 - The [throat envelopes](../tools/rorqual.py) use the two quarter ellipses in [Shadwick et al., figure 1](https://repository.si.edu/bitstream/handle/10088/21916/paleo_Shadwick_et_al._2013_JEB.pdf#page=2) as a starting point. The radii and weights fit a partial gulp on this particular 14 m mesh. The paper describes a general rorqual model. The forward and rear parts of the pouch widen and descend at different times. The [grooves](../src/world/cetacean-skin.ts) follow the stretching skin.
@@ -91,7 +91,7 @@ If you change a mesh, check its [eye coordinates](../src/world/eyes.ts), [bubble
 
 ### Reef fish detail
 
-The [detail tool](../tools/packing/fish-detail.mjs) takes a single-mesh portfolio fish in the original normalized layout and adds a distant mesh sharing the same position, normal, UV and image data. The four single-mesh inputs are available in [the previous release](https://github.com/mobahug/gaborulenius_new/tree/19e239ae38092cb41c8304e476a21451c16b8615/public/models). After installing the packing dependencies above, use a separate input path for each model.
+The [detail tool](../tools/packing/fish-detail.mjs) takes a single-mesh portfolio fish in the original normalized layout and adds a distant mesh sharing the same position, normal, UV and image data. The four single-mesh inputs are available in [the previous release](https://github.com/mobahug/gaborulenius/tree/19e239ae38092cb41c8304e476a21451c16b8615/public/models). After installing the packing dependencies above, use a separate input path for each model.
 
 ```sh
 node tools/packing/fish-detail.mjs .work/clownfish.glb public/models/clownfish.glb

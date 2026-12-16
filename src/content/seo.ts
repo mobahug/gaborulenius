@@ -1,6 +1,6 @@
 import { languages, type AppLocale } from "./messages";
 
-export const SITE_URL = "https://mobahug.github.io/gaborulenius_new/";
+export const SITE_URL = "https://mobahug.github.io/gaborulenius/";
 const SITE_NAME = "Gábor Ulenius Portfolio";
 // Both documents are usable by crawlers and share the same static assets.
 export const localeFile = (lang: AppLocale) => (lang === "fi" ? "fi.html" : "");
