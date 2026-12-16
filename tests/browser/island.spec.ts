@@ -39,15 +39,18 @@ for (const [locale, url] of [
   });
 }
 
-for (const [width, height] of [
-  [390, 844],
-  [1366, 850],
-]) {
+for (const [width, height, url] of [
+  [320, 568, "/fi.html#about"],
+  [390, 844, "/#about"],
+  [414, 741, "/fi.html#about"],
+  [1366, 850, "/#about"],
+] as const) {
   test(`The Explorer shows static app screenshots and opens the gallery at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await page.goto("/#about");
+    await page.goto(url);
+    await at(page, "about");
     await page.evaluate(() => (location.hash = "explorer"));
     await at(page, "explorer");
 
@@ -67,6 +70,21 @@ for (const [width, height] of [
       .evaluateAll((images: HTMLImageElement[]) =>
         Promise.all(images.map((image) => image.decode())),
       );
+    if (width < height) {
+      const gap = await phones.evaluate((el) => {
+        const rect = (selector: string) =>
+          document.querySelector(selector)!.getBoundingClientRect();
+        const header = rect(".masthead").bottom;
+        const copy = rect("#explorer .copy-block").top;
+        return Math.min(
+          ...Array.from(el.children, (image) => {
+            const box = image.getBoundingClientRect();
+            return Math.min(box.top - header, copy - box.bottom);
+          }),
+        );
+      });
+      expect(gap).toBeGreaterThan(0);
+    }
     await phones.hover();
     expect(
       await phones.evaluate((el) => el.getAnimations({ subtree: true }).length),
