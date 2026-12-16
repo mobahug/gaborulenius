@@ -148,7 +148,7 @@ These models and the material maps below come from [Poly Haven under CC0](https:
 
 ## Project demonstrations
 
-The Explorer opens with a short illustration of the walk. The terrain in `src/styles/cover/terrain.webp` comes from `bank` in the Three.js landscape. The route and the camera use the same metre coordinates. The original app screenshot appears as the route fades. All twelve images in the gallery are the originals.
+The Explorer shows the app’s actual map and log type picker. Select the phones to open the full gallery of twelve original screenshots.
 
 The Neural Decompiler replay uses the `regular-plural-selection-holdout-coordinated-adjective-21` example in the [behaviour manifest](https://github.com/mobahug/neural-decompiler/blob/96f0cc802337bf6a83e877bdfaabcde03d51d479/screening/behavior-candidates/manifest-v1.json). The intervention exchanges the final output of attention head L03.H04 between the two sentences, before applying the layer’s output projection. It illustrates one case in the [count cue study](https://github.com/mobahug/neural-decompiler/blob/96f0cc802337bf6a83e877bdfaabcde03d51d479/research/claims/C002-count-cued-noun-number-circuit.md).
 

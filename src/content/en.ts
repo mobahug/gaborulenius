@@ -40,7 +40,7 @@ export default {
     "Currently at Tieto Caretech, developing Lifecare Patient Insights for healthcare professionals, from React UIs to Azure infrastructure.",
   /* ---------- About titles ---------- */
   aboutBody:
-    "At Tieto Caretech, primary developer of Lifecare Patient Insights, which brings patient information from many systems into one view for healthcare professionals. I work across the stack with <b>React</b>/<b>TypeScript</b>, <b>Node.js</b>, <b>GraphQL</b>, <b>PostgreSQL</b> and <b>Azure</b> (<b>Docker</b>, <b>Kubernetes</b>, <b>Terraform</b>, <b>Helm</b>), from test environments to production releases. Worked on LLM-based AI prototypes, including a demo at ICT Days and a diagnostic tool piloted at the New Children’s Hospital for faster symptom-based searches.",
+    "I’m the primary developer of Lifecare Patient Insights at Tieto Caretech. It brings patient information from multiple systems into one view for healthcare professionals. I work across the stack with <b>React</b>/<b>TypeScript</b>, <b>Node.js</b>, <b>GraphQL</b>, <b>PostgreSQL</b> and <b>Azure</b> (<b>Docker</b>, <b>Kubernetes</b>, <b>Terraform</b>, <b>Helm</b>), from test environments to production releases. I’ve also worked on LLM-based AI prototypes, including a demo at ICT Days and a diagnostic tool piloted at the New Children’s Hospital for faster symptom-based searches.",
   aboutLocation: "Espoo, Finland",
   aboutEducation: "Hive Helsinki Alumni",
   aboutExperience: "{years} years of professional experience",
@@ -338,7 +338,7 @@ export default {
   neuralIntro:
     "What makes a language model choose “island” or “islands”? I traced that choice through Pythia-70M. You can change the answer by swapping a single signal.",
   profileIntro:
-    "I led a scaffolding crew at Soukka metro station. Today I’m the primary developer of Lifecare Patient Insights at Tieto Caretech, bringing patient records together for clinicians.",
+    "I’m a full-stack developer based in Espoo, Finland. I build cloud software for healthcare teams at Tieto Caretech. My personal projects explore AI, interactive 3D and tools for nature conservation.",
   projectsLead: "Personal project",
   contactLead: "Have a project in mind or a role you’d like to discuss?",
 } as const;

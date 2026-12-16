@@ -340,7 +340,7 @@ export default {
   neuralIntro:
     "Miksi kielimalli valitsee sanan ”island” tai ”islands”? Jäljitin valinnan Pythia-70M-mallissa. Voit muuttaa vastauksen vaihtamalla yhden signaalin.",
   profileIntro:
-    "Johdin telineasentajien tiimiä Soukan metroasemalla. Nyt olen Lifecare Patient Insightsin pääkehittäjä Tieto Caretechillä. Sovellus kokoaa potilastiedot hoitohenkilökunnalle yhteen näkymään.",
+    "Olen espoolainen full stack -kehittäjä. Kehitän Tieto Caretechillä pilvipalveluja terveydenhuoltoon. Omissa projekteissani tutkin tekoälyä ja rakennan vuorovaikutteisia 3D-ympäristöjä sekä työkaluja luonnonsuojeluun.",
   projectsLead: "Oma projekti",
   contactLead: "Onko sinulla mielessä projekti tai työmahdollisuus?",
 } as const;

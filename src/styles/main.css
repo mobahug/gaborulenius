@@ -1,7 +1,6 @@
 @import "./paper.css";
 @import "./journal.css";
 @import "./panels.css";
-@import "./chart.css";
 @import "./replay.css";
 @import "./arrival.css";
 
@@ -754,12 +753,8 @@ h3,
   right: 14%;
   width: 24%;
   height: 55%;
-  transition: transform 0.45s;
 }
-.phones:hover {
-  transform: translateY(-8px);
-}
-.phones :is(img, .route-map),
+.phones img,
 .screen {
   height: auto;
   max-height: 100%;
@@ -767,29 +762,19 @@ h3,
   border: clamp(4px, 0.45vw, 8px) solid #171d1c;
   outline: 1.5px solid #96a4a4;
   border-radius: 14% / 6.6%;
-}
-/* The route sits directly on the front screen. Only the device itself
-   needs a shadow, even while the ink is being redrawn. */
-.phones img,
-.screen {
   box-shadow:
     0 30px 60px #03181560,
     0 5px 8px #01131445;
 }
-.phones :is(img, .route-map) {
-  will-change: transform;
+.phones img {
   position: absolute;
   max-width: 70%;
   inset: 0 auto 0 0;
   margin: auto;
   transform: rotate(-7deg);
-  transition: transform 0.55s;
 }
 .phones .screen-back {
   transform: translate(65%, 4%) rotate(9deg) scale(0.91);
-}
-.phones:hover .screen-back {
-  transform: translate(71%, 3%) rotate(13deg) scale(0.91);
 }
 .brief-jobs {
   max-width: 520px;
@@ -995,7 +980,7 @@ h3,
   .explorer .copy-block {
     width: 47vw;
   }
-  .phones :is(img, .route-map) {
+  .phones img {
     max-width: 81%;
     /* A circular corner and the metal rim keep the phone legible
        without rasterising multiple wide blurs on high-DPI screens. */
@@ -1066,7 +1051,7 @@ h3,
     width: 40%;
     z-index: -1;
   }
-  .phones :is(img, .route-map) {
+  .phones img {
     max-width: 57%;
   }
   .skills-short {
@@ -1172,7 +1157,7 @@ h3,
     right: 21%;
     width: 46%;
   }
-  .phones :is(img, .route-map) {
+  .phones img {
     border-width: 3px;
     max-width: 66%;
   }
@@ -1510,7 +1495,7 @@ h3,
   .pane:is(.explorer *, .neural *, .experience *, .skills *) {
     padding-bottom: 0;
   }
-  .phones :is(img, .route-map) {
+  .phones img {
     max-width: 60%;
   }
 }

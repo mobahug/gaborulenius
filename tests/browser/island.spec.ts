@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { at, test, expect } from "./fixtures";
 
 for (const [locale, url] of [
   ["en", "/#neural-case"],
@@ -39,39 +39,42 @@ for (const [locale, url] of [
   });
 }
 
-test("the trace is registered over the Explorer screen, then yields to the original photo", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#about");
-  await page.evaluate(() => (location.hash = "explorer"));
-  const map = page.locator(".route-map");
-  const photo = page.locator(".screen-front");
-  await expect(map).toBeVisible();
-  await expect(map).toHaveCSS("opacity", "1");
-  const difference = async () =>
-    page.evaluate(() => {
-      const a = document.querySelector(".route-map")!.getBoundingClientRect();
-      const b = document
-        .querySelector(".screen-front")!
-        .getBoundingClientRect();
-      return Math.max(
-        Math.abs(a.x - b.x),
-        Math.abs(a.y - b.y),
-        Math.abs(a.right - b.right),
-        Math.abs(a.bottom - b.bottom),
+for (const [width, height] of [
+  [390, 844],
+  [1366, 850],
+]) {
+  test(`The Explorer shows static app screenshots and opens the gallery at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/#about");
+    await page.evaluate(() => (location.hash = "explorer"));
+    await at(page, "explorer");
+
+    const phones = page.locator(".phones");
+    await expect(phones).toBeInViewport();
+    await expect(phones.locator(":scope > *")).toHaveCount(2);
+    await expect(phones.locator("img.screen-front")).toHaveAttribute(
+      "src",
+      /map-tracking\.webp$/,
+    );
+    await expect(phones.locator("img.screen-back")).toHaveAttribute(
+      "src",
+      /log-type-picker\.webp$/,
+    );
+    await phones
+      .locator("img")
+      .evaluateAll((images: HTMLImageElement[]) =>
+        Promise.all(images.map((image) => image.decode())),
       );
-    });
-  expect(await difference()).toBeLessThan(1.5);
-  await page.setViewportSize({ width: 1366, height: 850 });
-  await expect.poll(difference).toBeLessThan(1.5);
-  await expect(map).toHaveCSS("opacity", "0", { timeout: 6100 });
-  await expect(photo).toHaveAttribute("src", /map-tracking.webp$/);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(map).toBeHidden();
-  await page.locator(".phones").click();
-  await expect(page.getByRole("dialog")).toHaveAttribute(
-    "data-view",
-    "explorer-details",
-  );
-});
+    await phones.hover();
+    expect(
+      await phones.evaluate((el) => el.getAnimations({ subtree: true }).length),
+    ).toBe(0);
+    await phones.click();
+    await expect(page.getByRole("dialog")).toHaveAttribute(
+      "data-view",
+      "explorer-details",
+    );
+  });
+}

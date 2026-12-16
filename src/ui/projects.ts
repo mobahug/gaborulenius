@@ -8,7 +8,6 @@ import {
 } from "../content/data";
 import { EXPLORER_PLAY_URL, NEURAL_REPOSITORY_URL } from "../content/seo";
 import { open, out, list, pad, bullet } from "./components";
-import { trailMap } from "./trail-map";
 import { replay } from "./replay";
 import { icon } from "./icons";
 
@@ -50,7 +49,6 @@ export function projectChapter(t: Messages, project: "explorer" | "neural") {
       ? `<button class="phones" data-open="${item.detail}" aria-haspopup="dialog" aria-label="${t.gallery}">
     <img class="screen-back" decoding="async" loading="lazy" fetchpriority="low" src="./images/explorer/log-type-picker.webp" alt="">
     <img class="screen-front" decoding="async" loading="lazy" fetchpriority="low" src="./images/explorer/map-tracking.webp" alt="${t.projectExplorerScreenshotMapTracking}">
-    ${trailMap(t)}
   </button>`
       : "";
   return `<div class="copy-block">

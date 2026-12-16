@@ -4,7 +4,6 @@
   "type": "module",
   "scripts": {
     "compress": "node pack-rig.mjs",
-    "chart": "node chart.mjs",
     "compact": "node compact.mjs",
     "detail": "node fish-detail.mjs"
   },

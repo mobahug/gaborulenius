@@ -38,7 +38,8 @@ The seven section anchors are `#home`, `#about`, `#explorer`, `#neural`, `#exper
 - Moving the pointer lets the animals notice you and keeps the camera steady. Drag to turn, then release to ease back. On touchscreens a horizontal drag looks around, a vertical swipe scrolls and a pinch zooms.
 - Watch a butterfly settle, fold its wings and open them to bask. Brush past it to see it leave and return. Follow the hummingbirds from flower to flower. Approach the two conures on the bridge or tap one to set the pair in flight. Tap the macaw or toucan to hear its call and watch it fly to another branch. Stop to see it return. Surprise the blue frog on the first right-hand bridge post and watch the leaf bend as it lands.
 - Brush across the pool to leave a wake. Tap for a splash. The drops land back in the pool and start smaller waves. Watch a dragonfly ride a lily pad, dart up when a ripple passes and settle again.
-- As The Explorer appears, its map traces the path you just walked. Follow the bent palm above the lagoon, dive under the limestone arch and look for the palm from the opposite side of the headland at sunset.
+- Select either phone in The Explorer to browse all twelve app screenshots.
+- Follow the bent palm above the lagoon, dive under the limestone arch and look for the palm from the opposite side of the headland at sunset.
 - Underwater, run a finger or the pointer near a school to part it. Tap to release bubbles, get the turtle to bank or catch the attention of a dolphin or humpback. Try the tips of the moving fins. Watch the bubbles rise from the responding animal. The calf and adult make different calls when sound is enabled. Stop at **Experience** to see a humpback overtake a shoal. Tap it for a slow turn. Closer to the reef, a tap sends the clownfish into their anemone. Deeper down, touch a manta wing or a jellyfish bell. As the manta passes overhead, look for the remora between its gills. Wildlife also moves and reacts between scrolls.
 - At **Contact**, stay by the water to see dolphins jump and a humpback surface to breathe. The visits alternate with quiet stretches.
 - Choose **Play journey** in the bottom controls or the chapter menu to continue from the current view. At the shore it restarts. The pause button, Escape, scrolling or touching the scene returns control to the visitor.
@@ -66,7 +67,7 @@ Browser tests exercise native scrolling, touch and pointer gestures, real WebGL 
 
 After visual changes, run `npm run media` to capture desktop and portrait fallback scenes and refresh both sets of branding. After changing scene assets, refresh the [small textures](docs/assets.md#compact-textures) as well. Then rebuild. The generated images are in the repository so routine builds can run without a browser.
 
-To update just the water passages, run `npm run media -- --only=lagoon,arch,fish,whales,surfacing,shore` and `npm --prefix tools/packing run compact -- --stills`. The two fractional views in `src/scene/crossings.json` let the fallback show the same dive and ascent without changing the seven reading positions. If you change the trail or banks, run `npm --prefix tools/packing run chart` to bake a new map for The Explorer. The chart and packing commands require `npm ci --prefix tools/packing` once.
+To update just the water passages, run `npm run media -- --only=lagoon,arch,fish,whales,surfacing,shore` and `npm --prefix tools/packing run compact -- --stills`. The two fractional views in `src/scene/crossings.json` let the fallback show the same dive and ascent without changing the seven reading positions. Run `npm ci --prefix tools/packing` once before using the packing commands.
 
 To audit the published page, run the following commands with Chrome available. The first uses Lighthouse’s mobile defaults. Repeat with `fi.html` or `?read` appended to the URL to check another entry point.
 
@@ -95,7 +96,7 @@ Asset paths are relative so the same build can live under a project path. Before
 | `src/scene/renderer.ts`, `src/world/stage.worker.ts`, `src/world/run.ts` | Canvas ownership, frame scheduling and the shared worker and in-page WebGL entry point |
 | `src/world/index.ts`, `habitats.ts`, `core.ts`, `mesh.ts`, `instances.ts`, `detail.ts`, `resources.ts`, `loading.ts`, `resolution.ts` | Three.js renderer, resources, procedural meshes and view-dependent instance batches |
 | `src/world/route.ts`, `terrain.ts`, `headland.ts`, `tidal-rocks.ts`, `bridge.ts` | Walking path, stone steps, suspended timber bridge, limestone arch and coastal cliffs |
-| `src/scene/trail.ts`, `chart.ts`, `src/ui/trail-map.ts`, `tools/packing/chart.mjs` | Trail coordinates, relief map and animated GPS trace |
+| `src/scene/trail.ts` | Shared trail coordinates, bridge dimensions and footstep timing |
 | `src/scene/letter.ts`, `src/world/intro-flight.ts` | Butterfly landing point on the name and flight to the orchid |
 | `src/world/jungle.ts`, `plants.ts`, `groundcover.ts`, `hanging.ts`, `leaf-fall.ts`, `flowers.ts`, `wood.ts` | Forest, vines, undergrowth, flowers, palms and weathered timber |
 | `src/world/sun.ts`, `shadow-map.ts`, `skylight.ts`, `sky.ts`, `horizon.ts`, `ridges.ts`, `lens.ts` | Static and moving shadows, atmosphere, sunset and final lens effects |

@@ -115,7 +115,12 @@ for (const lang of ["en", "fi"] as const) {
       for (const tool of explorerStack) expect(explorer).toContain(tool);
       expect(history).toContain(certification);
       expect(read).toContain(t.contactIntro);
+      expect(main).toContain(t.profileIntro);
+      expect(t.profileIntro).toMatch(/full[ -]stack/i);
+      expect(t.profileIntro).toContain("Tieto Caretech");
+      expect(t.profileIntro).toMatch(/conservation|luonnonsuojelu/i);
       expect(story).toContain(t.aboutBody);
+      expect(story).toContain("Lifecare Patient Insights");
       for (const view of [
         read,
         main,
