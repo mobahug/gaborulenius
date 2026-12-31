@@ -3,6 +3,7 @@ import { clamp, mix, mod, smooth } from "../lib/math";
 import type { Frame } from "../scene/timeline";
 import type { Environment } from "./core";
 import { approach, interest, newPress } from "./observe";
+import { strokePeriod } from "./fish-motion";
 import type { Specimen } from "./resources";
 import { shoal } from "./shoal";
 import { bands } from "./waterline";
@@ -21,7 +22,16 @@ export function grazer(site: Vector3, index: number) {
   const phase = index ? 4.8 : 1.75;
   const pos = site.clone(),
     dir = new Vector3();
-  const body = { pos, dir, size, phase, stroke: phase, bank: 0, scrape: false };
+  const body = {
+    pos,
+    dir,
+    size,
+    phase,
+    stroke: phase,
+    bank: 0,
+    effort: 0.4,
+    scrape: false,
+  };
   let contact = false,
     last = -1,
     alarm = 0,
@@ -119,7 +129,9 @@ export function grazer(site: Vector3, index: number) {
       -Math.sin(heading) * Math.cos(pitch),
     );
     body.stroke =
-      (body.stroke + dt * (6.37 - 2.81 * feed + 6.734 * alarm)) % (Math.PI * 2);
+      (body.stroke + dt * (6.37 - 2.81 * feed + 6.734 * alarm)) % strokePeriod;
+    // Hold still over the rock, row along the circuit and sprint away.
+    body.effort = clamp(0.41 + 0.16 * patrol - 0.27 * feed + 0.59 * alarm);
     body.bank = side * (-0.54 * patrol + 0.517 * alarm + 0.18 * bite);
     return body;
   };
@@ -141,12 +153,11 @@ export function grazers(
     batch.start(water);
     if (!water) return;
     for (let i = 0; i < swimmers.length; i++) {
-      const { pos, dir, size, phase, stroke, bank, scrape } = swimmers[i](
-        camera,
-        frame,
-      );
+      const { pos, dir, size, phase, stroke, bank, effort, scrape } = swimmers[
+        i
+      ](camera, frame);
       if (scrape) onScrape(sites[i], frame.time);
-      batch.put(pos, dir, size, phase, stroke, bank, frame.time);
+      batch.put(pos, dir, size, phase, stroke, bank, effort, frame.time);
     }
     batch.commit();
   };

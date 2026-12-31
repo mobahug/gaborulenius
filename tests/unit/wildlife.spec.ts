@@ -2,6 +2,9 @@ import { rigFixture } from "./rig-fixture";
 import { test, expect } from "@playwright/test";
 import {
   BufferGeometry,
+  InstancedMesh,
+  Matrix4,
+  Object3D,
   PerspectiveCamera,
   Scene,
   Texture,
@@ -14,7 +17,17 @@ import { handrail } from "../../src/world/bridge";
 import { conures, perchFlight } from "../../src/world/conures";
 import { environment } from "../../src/world/core";
 import { dolphins } from "../../src/world/dolphins";
-import { schoolForces, steerFish } from "../../src/world/fish-motion";
+import {
+  schoolForces,
+  steerFish,
+  strokePeriod,
+  swimGait,
+} from "../../src/world/fish-motion";
+import { seabirds } from "../../src/world/fliers";
+import { fly } from "../../src/world/flock";
+import { macaws } from "../../src/world/macaws";
+import { approach } from "../../src/world/observe";
+import { waterY } from "../../src/world/route";
 import { medusae } from "../../src/world/jelly";
 import { dive } from "../../src/world/sea";
 import type { Responses } from "../../src/world/rig";
@@ -335,5 +348,153 @@ test("a real dolphin rig holds its pose across scroll changes and the calf react
       expect(initial.angleTo(fin.quaternion)).toBeGreaterThan(0.015);
     } else if (dt < 2) expect(calf).toBeGreaterThan(0.16);
     else if (dt > 5) expect(calf + adult).toBeLessThan(1e-6);
+  }
+});
+
+test("alarm runs through a school, weakens on the way and dies out", () => {
+  const fish = Array.from({ length: 12 }, (_, i) => ({
+    pos: new Vector3(0.4 * i, 0, 0),
+    dir: new Vector3(0, 0, 1),
+    impulse: new Vector3(),
+    alarm: i ? 0 : 1,
+    fright: 0,
+  }));
+  const flock = schoolForces(fish, 1.2, 0.2, 1);
+  const peak = fish.map(() => 0);
+  const arrival = fish.map(() => 0);
+  for (let i = 0; i < 240; i++) {
+    flock();
+    fish.forEach((a, j) => {
+      a.alarm = approach(
+        a.alarm,
+        a.fright,
+        1 / 60,
+        a.fright > a.alarm ? 11.2 : 3.78,
+      );
+      if (a.alarm > peak[j]) {
+        peak[j] = a.alarm;
+        arrival[j] = i;
+      }
+    });
+  }
+  expect(peak[1]).toBeGreaterThan(0.1);
+  for (let j = 2; j < 5; j++) {
+    expect(peak[j]).toBeLessThan(peak[j - 1]);
+    expect(arrival[j]).toBeGreaterThan(arrival[j - 1]);
+  }
+  expect(Math.max(...fish.map((a) => a.alarm))).toBeLessThan(0.02);
+});
+
+test("resting conures sidle together on the rope and part before a flight", () => {
+  const scene = new Scene(),
+    camera = new PerspectiveCamera(55, 1.52, 0.1, 80);
+  // Too far away to disturb them.
+  camera.position.set(0, 1.65, 9);
+  camera.updateMatrixWorld();
+  const update = conures(
+    scene,
+    { load: (_, build) => build(skin) },
+    environment(),
+    camera,
+  );
+  const [first, second] = scene.children;
+  update(frame(0.5, 0.1));
+  const apart = first.position.distanceTo(second.position);
+  let previous = first.position.clone();
+  for (let t = 0.5; t < 12; t += 1 / 60) {
+    update(frame(t, 0.1));
+    expect(first.position.distanceTo(previous)).toBeLessThan(0.02);
+    previous = first.position.clone();
+  }
+  expect(first.position.distanceTo(second.position)).toBeLessThan(apart * 0.55);
+  // Both stay on the same rope.
+  const rope = handrail(-1, -first.position.z);
+  expect(first.position.x).toBeCloseTo(rope.x, 2);
+});
+
+test("fishing seabirds touch the water once per circle and never go under", () => {
+  const hits: [number, number][] = [];
+  const scene = new Scene();
+  const update = seabirds(scene, environment(), (x, z) => hits.push([x, z]));
+  const flock = scene.children[0] as InstancedMesh;
+  const m = new Matrix4(),
+    v = new Vector3();
+  let low = Infinity;
+  // One full circle of the lower birds takes just under 33 seconds.
+  for (let i = 0; i < 32.7 * 60; i++) {
+    update(frame(i / 60, 6));
+    for (let j = 0; j < flock.count; j++) {
+      flock.getMatrixAt(j, m);
+      low = Math.min(low, v.setFromMatrixPosition(m).y);
+    }
+  }
+  expect(hits).toHaveLength(2);
+  expect(low).toBeGreaterThan(waterY + 0.05);
+  expect(low).toBeLessThan(waterY + 0.1);
+});
+
+test("each macaw stays beside its mate and above the lagoon", () => {
+  const scene = new Scene();
+  const update = macaws(scene, environment(), new PerspectiveCamera());
+  const flock = scene.children[0] as InstancedMesh;
+  const m = new Matrix4();
+  const at = Array.from({ length: 4 }, () => new Vector3());
+  for (let t = 0; t < 30; t += 0.1) {
+    update(frame(t, 2));
+    at.forEach((v, i) => {
+      flock.getMatrixAt(i, m);
+      v.setFromMatrixPosition(m);
+      expect(v.y).toBeGreaterThan(waterY + 4);
+    });
+    for (const i of [0, 2]) {
+      const gap = at[i].distanceTo(at[i + 1]);
+      // Clear of each other's wings, which span just over a metre.
+      expect(gap).toBeGreaterThan(1.12);
+      expect(gap).toBeLessThan(1.8);
+    }
+  }
+});
+
+test("fish alternate kicks with glides, and a fright overrides the glide", () => {
+  for (const reef of [true, false]) {
+    const fish = { phase: 1.3, effort: 0.6, pace: 1 };
+    const efforts: number[] = [];
+    let distance = 0;
+    const n = 60 * 60;
+    for (let i = 0; i < n; i++) {
+      const before = fish.pace;
+      swimGait(fish, i / 60, 1 / 60, reef, 0);
+      expect(Math.abs(fish.pace - before)).toBeLessThan(0.05);
+      efforts.push(fish.effort);
+      distance += fish.pace / n;
+    }
+    const range = Math.max(...efforts) - Math.min(...efforts);
+    expect(range).toBeGreaterThan(0.3);
+    // The gait changes the rhythm, not how fast a school travels.
+    expect(distance).toBeGreaterThan(0.9);
+    expect(distance).toBeLessThan(1.1);
+    for (let i = 0; i < 30; i++) swimGait(fish, i / 60, 1 / 60, reef, 1);
+    expect(fish.effort).toBeGreaterThan(0.95);
+  }
+  // Tail, pectoral fins and streamers meet again when the phase wraps.
+  for (const rate of [1, 1.52, 0.6, 0.4])
+    expect(Math.sin(rate * strokePeriod)).toBeCloseTo(0, 8);
+});
+
+test("a flying bird drops the wing on the inside of its turn", () => {
+  const bird = new Object3D(),
+    wing = new Vector3();
+  for (const sense of [-1, 1]) {
+    fly(
+      bird,
+      (t, out) => out.set(6 * Math.cos(sense * t), 0, 6 * Math.sin(sense * t)),
+      0.7,
+    );
+    // Point one wingtip at the middle of the circle.
+    const centre = bird.position.clone().negate().normalize();
+    bird.updateMatrixWorld();
+    wing.set(1, 0, 0).applyQuaternion(bird.quaternion);
+    if (wing.dot(centre) < 0) wing.negate();
+    expect(wing.y).toBeLessThan(-0.3);
   }
 });

@@ -18,17 +18,17 @@ uniform float attention,flight,call;
 #endif
 uniform vec2 gaze;
 mat2 turn(float a){float s=sin(a),c=cos(a);return mat2(c,s,-s,c);}
-void swim(inout vec3 p,inout vec3 n,float t){
+void swim(inout vec3 p,inout vec3 n,float t,float effort){
   float side=sign(p.x);
   float fin=smoothstep(.099,.186,abs(p.x))*smoothstep(.016,.158,p.z);
-  float flutter=side*fin*.367*sin(t*1.52-5.433*abs(p.x));
+  float flutter=side*fin*(.52-.22*effort)*sin(t*1.52-5.433*abs(p.x));
   vec2 shoulder=vec2(.079*side,.21);
   p.xz=shoulder+turn(flutter)*(p.xz-shoulder);
   n.xz=turn(flutter)*n.xz;
   float z=p.z;
   for(int i=0;i<3;i++){
     vec2 pivot=vec2(0.,.056-.175*float(i));
-    float flex=.172*sin(t-1.11*float(i))*(1.-smoothstep(pivot.y-.11,pivot.y+.13,z));
+    float flex=.172*(.18+1.17*effort)*sin(t-1.11*float(i))*(1.-smoothstep(pivot.y-.11,pivot.y+.13,z));
     p.xz=pivot+turn(flex)*(p.xz-pivot);
     n.xz=turn(flex)*n.xz;
   }
@@ -148,7 +148,8 @@ export function animalMaterial(
       float t=beat;
       variation=.5;
       #if defined(USE_INSTANCING_COLOR) && !defined(BRAIN)
-        variation=instanceColor.r;
+        variation=fract(instanceColor.r);
+        float effort=floor(instanceColor.r)/63.;
         t=instanceColor.g;
       #endif
       #if defined(FROG)
@@ -241,11 +242,11 @@ export function animalMaterial(
       #else
         #ifdef IDOL
           float streamer=smoothstep(.193,.44,p.y);
-          p.x+=.057*streamer*sin(t*.614-p.z*11.);
-          p.z+=.028*streamer*sin(t*.387+p.y*9.);
+          p.x+=.057*streamer*sin(t*.6-p.z*11.);
+          p.z+=.028*streamer*sin(t*.4+p.y*9.);
         #endif
-        swim(p,n,t);
         #ifdef USE_INSTANCING_COLOR
+          swim(p,n,t,effort);
           float flex=instanceColor.b*(1.-smoothstep(-.381,.182,p.z));
           p.xz=turn(.311*flex)*p.xz;
           n.xz=turn(.311*flex)*n.xz;

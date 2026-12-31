@@ -9,7 +9,7 @@ import {
   type Scene,
   Vector3,
 } from "three";
-import { smooth } from "../lib/math";
+import { clamp, smooth } from "../lib/math";
 import { animalMaterial } from "./animal-material";
 import type { Environment } from "./core";
 import { coverage, detailMix, visibility } from "./detail";
@@ -107,6 +107,7 @@ export function shoal(
       phase: number,
       stroke: number,
       bank: number,
+      effort: number,
       time: number,
       presence = 1,
     ) {
@@ -126,7 +127,12 @@ export function shoal(
       temp.rotateZ(0.084 * Math.sin(time * 1.87 + phase) - 0.282 * bank);
       temp.scale.set(width, height, 1).multiplyScalar(length);
       temp.updateMatrix();
-      seed.setRGB(phase / 6.28, stroke, bank);
+      // The fraction is the individual's colour, the whole part its effort.
+      seed.setRGB(
+        Math.round(clamp(effort) * 63) + clamp(phase / 6.28, 0, 0.999),
+        stroke,
+        bank,
+      );
       if (casts) caster.append(1);
       if (!alpha) return;
       const t = far ? detailMix(d, (small ? 16.8 : 18.24) * length, length) : 0;

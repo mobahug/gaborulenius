@@ -135,10 +135,13 @@ export function dolphins(
         );
         // Release the flukes into a glide while the spine continues to
         // bend through turns. A call prompts a new catch-up stroke.
-        const coast =
-          tuck *
-          smooth(-0.51, 0.569, Math.cos(1.812 * t + phase)) *
-          (1 - Math.max(listen, catchUp));
+        // An adult rests its flukes while the surge in its speed dies away.
+        const glide = calf
+          ? tuck * smooth(-0.51, 0.569, Math.cos(1.812 * t + phase))
+          : 0.84 * smooth(0.22, 0.81, Math.sin(t * 0.853 + phase));
+        // The next stroke starts as soon as it notices a call.
+        const alert = smooth(0, 0.28, age) * (1 - smooth(0.79, 2.52, age));
+        const coast = glide * (1 - Math.max(alert, catchUp));
         const joints = stroke(
           distance * (calf ? 0.408 : 0.325) + phase + 0.162 * catchUp,
         );

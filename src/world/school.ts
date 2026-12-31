@@ -5,7 +5,7 @@ import type { Swimmers, AvoidTerrain } from "./avoidance";
 import type { Environment, Update } from "./core";
 import type { Resources } from "./resources";
 import { type Fish, shoal } from "./shoal";
-import { schoolForces, steerFish } from "./fish-motion";
+import { schoolForces, steerFish, strokePeriod, swimGait } from "./fish-motion";
 import { bands } from "./waterline";
 import { aim, approach } from "./observe";
 
@@ -194,7 +194,10 @@ function school(
     phase: rand() * 6.28,
     impulse: new Vector3(),
     alarm: 0,
+    fright: 0,
     bank: 0,
+    effort: 0.6,
+    pace: 1,
     stroke: rand() * 6.28,
   }));
   const flock = schoolForces(
@@ -273,7 +276,7 @@ function school(
         v = a.impulse;
       test.copy(a.pos).addScaledVector(a.dir, 0.57 * velocity);
       avoid(test, v, a.scale);
-      let alarm = others.steer(test, a.dir, a.scale, v);
+      let alarm = Math.max(a.fright, others.steer(test, a.dir, a.scale, v));
       // A fingertip makes the nearest fish dart outwards. A passing
       // cursor exerts less pressure, allowing a slower turn.
       if (activity > 0.01 || ripple > 0.01) {
@@ -309,23 +312,29 @@ function school(
       const a = fish[i];
       const bank = steerFish(a.dir, a.impulse, dt, reef, a.alarm);
       a.bank = approach(a.bank, bank, dt, 5.613);
+      swimGait(a, time, dt, reef, Math.max(a.alarm, 0.8 * Math.abs(a.bank)));
       a.pos.addScaledVector(
         a.dir,
-        dt *
-          a.speed *
-          velocity *
-          (1 +
-            0.816 * a.alarm +
-            (reef ? 0.446 : 0.077) * Math.sin(1.322 * time + a.phase)),
+        dt * a.speed * velocity * a.pace * (1 + 0.816 * a.alarm),
       );
       others.steer(a.pos, a.dir, a.scale);
       a.stroke =
         (a.stroke +
           dt *
             (reef ? 7.53 : 9.3) *
-            (0.836 + 0.051 * a.phase + 0.81 * a.alarm)) %
-        (Math.PI * 2);
-      draw.put(a.pos, a.dir, a.scale, a.phase, a.stroke, a.bank, time);
+            (0.836 + 0.051 * a.phase + 0.81 * a.alarm) *
+            (0.47 + 0.8 * a.effort)) %
+        strokePeriod;
+      draw.put(
+        a.pos,
+        a.dir,
+        a.scale,
+        a.phase,
+        a.stroke,
+        a.bank,
+        a.effort,
+        time,
+      );
     }
     draw.commit();
   };

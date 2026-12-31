@@ -7,6 +7,7 @@ import {
   type Matrix4,
 } from "three";
 import { smooth } from "../lib/math";
+import { gust } from "./breeze";
 import { handrail } from "./bridge";
 import type { Environment } from "./core";
 import { epiphytes } from "./flowers";
@@ -52,6 +53,11 @@ function roost(leaf: BufferGeometry, placement: Matrix4, flower?: Vector3) {
     point.x += lever * wind;
     point.y += 0.67 * lever * Math.sin(angle + flex * 2.2);
     point.z += lever * 0.38 * Math.cos(angle + point.y);
+    const blow = arm * flex * gust(t, root.x, root.y, root.z);
+    const flutter = Math.sin(t * 6.1 + angle * 2.7);
+    point.x += blow * (0.102 + 0.031 * flutter);
+    point.y -= blow * 0.043;
+    point.z += blow * (0.088 + 0.027 * flutter);
     const mouse = env.pointer.value;
     if (mouse.z > 0.008 && root.distanceTo(env.visitorPosition.value) < 5.4) {
       clip

@@ -46,6 +46,19 @@ vec3 skyColor(vec3 ray){
     float veil=texture2D(clouds,vec2(.544+.36*angle+.018*sin(.047*t),.148+elevation*1.79)).r;
     float streak=(1.-smoothstep(.608,.842,veil))*(1.-smoothstep(.068,.212,elevation));
     sky*=1.-streak*vec3(.073,.124,.088);
+    // The first stars come out in the darkest part, high above the sun
+    // and between the clouds. Each one keeps its own slow twinkle.
+    float height=smoothstep(.27,.5,elevation)*(1.-smoothstep(.4,.53,dot(sky,vec3(.3,.5,.2))));
+    if(height>0.){
+      vec2 grid=vec2(angle*cos(elevation),elevation)*17.;
+      vec2 cell=floor(grid);
+      float pick=hash(cell+3.7);
+      vec2 spot=.2+.6*vec2(hash(cell+11.3),hash(cell+29.1));
+      float r=length(fract(grid)-spot);
+      float width=max(.021,fwidth(grid.y)*.9);
+      float star=step(.66,pick)*exp(-r*r/(width*width));
+      sky+=vec3(.83,.87,1.)*star*height*(.3+.5*pick)*(.78+.22*sin(t*(.7+pick)+pick*90.));
+    }
     float air=1.-exp(-max(.0,elevation-.001)*24.);
     sky=mix(seaMist(a),sky,air);
     // Resolve the solar limb and its narrow corona independently of

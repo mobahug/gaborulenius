@@ -14,6 +14,8 @@ import { tidalArch } from "./headland";
 import { shelf } from "./shelf";
 import { colonies } from "./colonies";
 import { hostAnemones, clownfish } from "./anemones";
+import { anthias, coralShelters } from "./anthias";
+import { crabs } from "./crabs";
 
 export function reef(
   scene: Scene,
@@ -24,6 +26,7 @@ export function reef(
 ) {
   const bed = seabed(scene, env, res, eye);
   const fan = coral(scene, eye, env);
+  const scuttle = crabs(scene, env, eye, bed.sample);
   const opening = tidalArch(bed.rock, true);
   const vault = opening.passage(scene, eye);
   const chips = new Instances(bed.debris.geo, bed.rock);
@@ -38,6 +41,7 @@ export function reef(
   const plants: typeof solids = [];
   let steer: AvoidTerrain | undefined;
   let residents: ReturnType<typeof clownfish> | undefined;
+  let hiding: ReturnType<typeof anthias> | undefined;
   let feeding: ReturnType<typeof grazers> | undefined;
   res.load("parrotfish", (skin) => {
     feeding = grazers(scene, env, eye, skin, bed.grazing, scrape);
@@ -69,13 +73,18 @@ export function reef(
     }
     await yieldThread();
     const groups = await colonies(stones, corals, brain, env, beds);
+    const shelters = coralShelters(
+      groups.slice(0, corals.length).map(({ batch }) => batch),
+      beds.map(({ crown }) => crown),
+    );
+    if (shelters.length) hiding = anthias(scene, env, eye, shelters);
     const skin = await clown;
     if (skin && beds.length) residents = clownfish(scene, env, eye, skin, beds);
     const pause = sliceWork();
     for (const { batch, ...options } of groups) {
       await pause();
       shade.push(batch);
-      plants.push(batch.passage(scene, eye, { ...options, movement: 0.124 }));
+      plants.push(batch.passage(scene, eye, { ...options, movement: 0.23 }));
     }
   }
   const avoid: AvoidTerrain = (point, force, size) =>
@@ -93,6 +102,8 @@ export function reef(
       shore?.(f.p >= 5, wetEnd);
       residents?.(f);
       feeding?.(f);
+      hiding?.(f);
+      scuttle(f);
       solids.forEach((move) => move(f.p < 4.58, wetEnd));
       plants.forEach((move) => move(f.p < 4.13, wetEnd));
     },

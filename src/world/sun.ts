@@ -136,18 +136,20 @@ float scatter(vec2 uv,float depth){
   vec3 dir=mat3(rotation)*vec3((uv*2.-1.)*lens,-1.);
   vec3 ray=normalize(dir);
   float len=min(27.,depth*length(dir));
-  float phase=hash(gl_FragCoord.xy);
+  // Match the five equal taps in illumination(). Every cross covers all
+  // five fractions of a step, so 16 samples resolve as finely as 80.
+  float phase=fract(dot(floor(gl_FragCoord.xy),vec2(.2,.4))+.1);
   vec3 begin=(solarTransform*vec4(eye,1.)).xyz*.5+.5;
   vec3 end=(solarTransform*vec4(eye+ray*len,1.)).xyz*.5+.5;
   float lit=0.;
-  for(int i=0;i<32;i++){
-    float s=(float(i)+phase)/32.;
+  for(int i=0;i<16;i++){
+    float s=(float(i)+phase)/16.;
     vec3 loc=mix(begin,end,s);
     float amount=tap(loc,vec2(0.));
     float edge=max(abs(loc.x-.5),abs(loc.y-.5));
     lit+=amount*(1.-s*.58)*(1.-smoothstep(.413,.492,edge));
   }
-  return lit*len/624.;
+  return lit*len/312.;
 }
 ` +
   skylightGLSL;
@@ -155,6 +157,27 @@ export const airGLSL =
   lightingGLSL +
   horizonGLSL +
   `
+// Three thin sheets of mist lie in the gorge between the water and the
+// deck. Each is met once by the view ray, so they add no geometry and
+// thin out softly wherever a rock, rope or trunk rises through them.
+float gorgeMist(float d,vec3 rd,vec3 eye){
+  float amount=0.;
+  for(int i=0;i<3;i++){
+    float k=float(i);
+    float level=-3.9+1.34*k+.16*sin(seconds*.13+k*2.1);
+    float t=(level-eye.y)/(abs(rd.y)<.0001?.0001:rd.y);
+    if(t<=2.4||t>=min(d,66.))continue;
+    vec2 at=eye.xz+rd.xz*t;
+    vec2 flow=at*vec2(.034,.021)+vec2(.0042+.0013*k,.0061)*seconds+k*.37;
+    float body=texture2D(swell,flow).r;
+    float wisp=texture2D(swell,flow*2.7-seconds*.0037).r;
+    float bank=smoothstep(.36,.78,.68*body+.32*wisp);
+    bank*=smoothstep(0.,1.5,(d-t)*abs(rd.y))*smoothstep(2.4,8.,t);
+    bank*=(1.-smoothstep(36.,66.,t))*smoothstep(1.,-6.,at.y);
+    amount+=bank*(1.-amount);
+  }
+  return amount;
+}
 vec3 atmosphere(vec3 c,float d,vec3 rd,vec3 eye,float beam,float sea){
   float jitter=hash(gl_FragCoord.xy)-.5;
   float forward=sat(dot(rd,sun));
@@ -179,6 +202,9 @@ vec3 atmosphere(vec3 c,float d,vec3 rd,vec3 eye,float beam,float sea){
     float drift=texture2D(swell,spot.xz*.008+vec2(seconds*.0008,spot.y*.01)).r;
     float bank=low*(.104+.25*drift)*smoothstep(14.,76.,d);
     if(d<120.)c=mix(c,mist,sat(fog*.89+bank));
+    // The sheets warm towards the sun and brighten inside its shafts.
+    vec3 vapour=mix(pearl,amber*1.06,.62*pow(forward,5.))*(.86+.9*beam);
+    c=mix(c,vapour,(.3-.17*valley)*gorgeMist(d,rd,eye));
     l=amber*(beam*(.084+solar*.415+.411*pow(forward,51.)));
     l+=amber*pow(forward,64.)*(.031+.139*beam);
   }else{

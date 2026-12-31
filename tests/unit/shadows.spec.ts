@@ -277,6 +277,7 @@ test("each fish casts once through a change in detail, including from outside th
       0.96,
       0.78,
       0.26,
+      0.6,
       1,
     );
   draw.commit();
@@ -291,7 +292,7 @@ test("each fish casts once through a change in detail, including from outside th
   expect(shadows.visible).toBe(false);
   draw.start(1);
   env.dark.value = 1;
-  draw.put(new Vector3(0, 0, -5), new Vector3(0, 0, 1), 0.2, 0, 0, 0, 0);
+  draw.put(new Vector3(0, 0, -5), new Vector3(0, 0, 1), 0.2, 0, 0, 0, 0, 0);
   draw.commit();
   expect(shadows.visible).toBe(false);
 });

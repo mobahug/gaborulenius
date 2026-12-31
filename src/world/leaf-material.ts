@@ -2,6 +2,7 @@ import { coverFragment } from "./detail";
 import { DoubleSide, ShaderMaterial } from "three";
 import type { Resources, Specimen } from "./resources";
 import { commonGLSL, detailGLSL, heightGLSL, type Environment } from "./core";
+import { gustGLSL } from "./breeze";
 import { placeGLSL } from "./instances";
 import { lightingGLSL } from "./sun";
 
@@ -61,6 +62,7 @@ export function leafShader(
     vertexShader:
       commonGLSL +
       placeGLSL +
+      gustGLSL +
       `
       uniform mat4 visitorProjection;
       uniform vec3 visitorPosition;
@@ -83,11 +85,21 @@ export function leafShader(
         float phase=root.x*.932+root.z*.763+root.y*.539+seconds*1.092;
         float wind=sin(phase)+.463*sin(1.63*phase+seconds*.788);
         float arm=length(v.xyz-root);
-        float leverage=arm*flex*(.017+.017*dark);
-        if(flex>.88&&arm<.123)leverage*=.216;
+        float give=arm*flex;
+        if(flex>.88&&arm<.123)give*=.216;
+        float leverage=give*(.017+.017*dark);
         v.x+=leverage*wind;
         v.y+=.67*leverage*sin(phase+flex*2.2);
         v.z+=leverage*.38*cos(phase+v.y);
+        #if SPECIES!=4
+          // Lean downwind while the front passes and flutter on the way.
+          // Petals keep still beneath the feet of a feeding butterfly.
+          float blow=give*gust(root,seconds);
+          float flutter=sin(seconds*6.1+phase*2.7);
+          v.x+=blow*(.102+.031*flutter);
+          v.y-=blow*.043;
+          v.z+=blow*(.088+.027*flutter);
+        #endif
         #if SPECIES>0 && SPECIES!=4
           // Keep the stem fixed. Loose blades below an open wing tip
           // bow and fan away from the bird in all three render passes.

@@ -1,14 +1,21 @@
 import { Vector3 } from "three";
-import { clamp } from "../lib/math";
+import { clamp, mix, smooth } from "../lib/math";
+import { approach } from "./observe";
 
 interface Neighbour {
   pos: Vector3;
   dir: Vector3;
   impulse: Vector3;
+  // How startled this fish is, from 0 to 1.
+  alarm?: number;
+  // The alarm it picks up from its neighbours.
+  fright?: number;
 }
 
 // Every pair has one separation and one distance weight. Add both votes
 // before integrating anyone, in the same order as a per-fish summation.
+// Alarm passes from fish to fish. It weakens with distance and at every
+// step, so a fright runs through the school as a wave and then dies out.
 export function schoolForces(
   fish: Neighbour[],
   range2: number,
@@ -21,6 +28,7 @@ export function schoolForces(
     center: new Vector3(),
     course: new Vector3(),
     total: 0,
+    fright: 0,
   }));
   return () => {
     for (let i = 0; i < fish.length; i++) {
@@ -45,6 +53,8 @@ export function schoolForces(
         bv.center.addScaledVector(a.pos, weight);
         av.course.addScaledVector(b.dir, weight);
         bv.course.addScaledVector(a.dir, weight);
+        av.fright = Math.max(av.fright, weight * (b.alarm ?? 0));
+        bv.fright = Math.max(bv.fright, weight * (a.alarm ?? 0));
       }
       // This fish has now met everyone, so its scratch space can be reset.
       if (av.total > 0.001) {
@@ -54,6 +64,8 @@ export function schoolForces(
         );
         a.impulse.addScaledVector(av.course.divideScalar(av.total), alignment);
       }
+      a.fright = 0.86 * av.fright;
+      av.fright = 0;
       av.center.set(0, 0, 0);
       av.course.set(0, 0, 0);
       av.total = 0;
@@ -95,4 +107,45 @@ export function steerFish(
   const horizontal = Math.sqrt(1 - y * y);
   direction.set((x * c + z * s) * horizontal, y, (z * c - x * s) * horizontal);
   return turn / maxTurn;
+}
+
+// The fins and streamers beat at other rates than the tail. All of them
+// complete whole cycles over this period, so none jumps when it wraps.
+export const strokePeriod = 50 * Math.PI;
+
+export interface Gait {
+  phase: number;
+  // Strength of the tail beat, from a glide at 0 to a sprint at 1.
+  effort: number;
+  // Cruising speed relative to the average of the species.
+  pace: number;
+}
+
+// Fish kick a few times, then hold the body straight and coast until they
+// have lost some speed. Reef species row with the pectoral fins and save
+// the tail for turns and escapes.
+export function swimGait(
+  fish: Gait,
+  time: number,
+  dt: number,
+  reef: boolean,
+  urgency: number,
+) {
+  const clock = time * (reef ? 1.31 : 2.17) + fish.phase * 3;
+  const kick = smooth(
+    -0.35,
+    0.45,
+    Math.sin(clock) + 0.43 * Math.sin(0.618 * clock + fish.phase),
+  );
+  const cruise = reef ? mix(0.06, 0.56, kick) : mix(0.36, 0.92, kick);
+  const effort = Math.max(cruise, urgency);
+  fish.effort = approach(
+    fish.effort,
+    effort,
+    dt,
+    effort > fish.effort ? 9.4 : 3.6,
+  );
+  // Thrust builds speed quickly. Drag takes it away more slowly.
+  const pace = reef ? 0.72 + 0.94 * cruise : 0.62 + 0.59 * cruise;
+  fish.pace = approach(fish.pace, pace, dt, pace > fish.pace ? 4.2 : 1.5);
 }

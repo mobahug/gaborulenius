@@ -190,6 +190,11 @@ export class Instances {
       s.radius += padding;
       return s;
     });
+    // Every route looks towards -Z. Submit the nearest instances first, so
+    // the depth test rejects foliage behind them before it is shaded.
+    const nearestFirst = volumes
+      .map((_, i) => i)
+      .sort((a, b) => volumes[b].center.z - volumes[a].center.z);
     const updateShadows =
       lod?.castOn === undefined
         ? undefined
@@ -231,7 +236,7 @@ export class Instances {
       previousHeight = height;
       previousBottom = bottom;
       visibleVolume(cam, height, matrix, frustum, bottom);
-      for (let i = 0; i < volumes.length; i++) {
+      for (const i of nearestFirst) {
         const bound = volumes[i];
         if (!frustum.intersectsSphere(bound)) continue;
         const distance = bound.center.distanceTo(eye);

@@ -10,6 +10,7 @@ import type { Frame } from "../scene/timeline";
 import { poolBuoyancy, type Ripple } from "./water-contact";
 import type { Environment } from "./core";
 import type { Instances } from "./instances";
+import { front, gustPeriod } from "./breeze";
 import { trailX } from "./route";
 
 // A handful of leaves drift out of the crowns, slow to a terminal speed
@@ -44,11 +45,25 @@ export function fallingLeaves(
     [40.67, 25.56, -1, 51.08, 0.117],
     [46.16, 33.05, 1, 52.58, 0.159],
   ];
+  // Each gust shakes a few more loose as it reaches their crowns. They
+  // tumble downwind and are gone before the next front arrives.
+  const loose = random(2209);
+  const shaken = Array.from({ length: 18 }, (_, i) => {
+    const s = i * 2.7 - 7.4 + loose();
+    return {
+      s,
+      x: trailX(s) + (i % 2 ? 1 : -1) * (0.9 + loose() * 2.6),
+      size: 0.09 + loose() * 0.09,
+      delay: 0.3 + loose() * 1.7,
+      speed: 1.25 + loose() * 0.5,
+      turn: loose() * 6.28,
+    };
+  });
   const float = poolBuoyancy(env, pool.rippleHeight);
   const drift = new InstancedMesh(
     blade.geo,
     blade.material,
-    items.length + litter.length,
+    items.length + shaken.length + litter.length,
   );
   const pose = new Object3D();
   const tint = new Color();
@@ -64,8 +79,13 @@ export function fallingLeaves(
   }
   for (let i = 0; i < litter.length; i++)
     drift.setColorAt(
-      i + items.length,
+      i + items.length + shaken.length,
       tint.setRGB(3.21 + 0.568 * (i % 2), 1.186 + 0.271 * i, 0.297),
+    );
+  for (let i = 0; i < shaken.length; i++)
+    drift.setColorAt(
+      i + items.length,
+      tint.setRGB(1.3 + 0.9 * loose(), 1.02 + 0.3 * loose(), 0.5),
     );
   let last = -Infinity;
   drift.frustumCulled = false;
@@ -98,6 +118,32 @@ export function fallingLeaves(
         "YXZ",
       );
       pose.scale.setScalar(leaf.size);
+      pose.updateMatrix();
+      drift.setMatrixAt(count++, pose.matrix);
+    }
+    for (const leaf of shaken) {
+      const { age, strength } = front(f.time, leaf.x, 9, -leaf.s);
+      const fall = Math.max(0, age - leaf.delay);
+      const phase = leaf.turn + fall * 2.7;
+      const swing = Math.sin(phase);
+      pose.position.set(
+        leaf.x + 0.42 * swing + 0.5 * strength * (1 - Math.exp(-fall)),
+        8.6 - leaf.speed * (fall - 0.4 * (1 - Math.exp(-fall / 0.4))),
+        -leaf.s +
+          3.1 * strength * (1 - Math.exp(-0.62 * fall)) +
+          0.3 * Math.cos(phase),
+      );
+      pose.rotation.set(
+        0.9 * Math.cos(phase) + 0.4,
+        leaf.turn + 1.3 * fall,
+        1.1 * swing + 0.6 * phase,
+        "YXZ",
+      );
+      pose.scale.setScalar(
+        leaf.size *
+          smooth(0, 0.3, fall) *
+          (1 - smooth(gustPeriod - 0.6, gustPeriod, age)),
+      );
       pose.updateMatrix();
       drift.setMatrixAt(count++, pose.matrix);
     }

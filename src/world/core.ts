@@ -1,9 +1,12 @@
 import {
   Matrix4,
   DataTexture,
+  DataUtils,
+  HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
   type PerspectiveCamera,
+  RedFormat,
   RepeatWrapping,
   type Texture,
   Vector2,
@@ -117,11 +120,35 @@ function spectrum() {
   return texture;
 }
 
+// The corner values used by noise() in the shaders. One filtered lookup
+// replaces four hashes per octave. The lattice repeats after 256 cells and
+// is indexed from the origin, so nearby patterns match the hash exactly.
+function noiseLattice() {
+  const n = 256;
+  const fract = (x: number) => x - Math.floor(x);
+  const values = new Uint16Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = fract((i < n / 2 ? i : i - n) * 0.1031),
+        y = fract((j < n / 2 ? j : j - n) * 0.1031);
+      const d = 2 * x * (y + 33.33) + y * (x + 33.33);
+      values[j * n + i] = DataUtils.toHalfFloat(
+        fract((x + y + 2 * d) * (x + d)),
+      );
+    }
+  const texture = new DataTexture(values, n, n, RedFormat, HalfFloatType);
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export function environment() {
   return {
     seconds: { value: 0 },
     place: { value: 0 },
     swell: { value: spectrum() },
+    lattice: { value: noiseLattice() },
     screen: { value: new Vector2() },
     lens: { value: new Vector2() },
     breakers: { value: Array.from({ length: 4 }, () => new Vector4()) },
@@ -165,7 +192,7 @@ uniform float seconds,place,dark;
 uniform vec3 sun;
 uniform vec2 lens,screen;
 uniform vec4 pointer;
-uniform sampler2D swell;
+uniform sampler2D swell,lattice;
 float sat(float v){return clamp(v,0.,1.);}
 vec3 sat(vec3 v){return clamp(v,vec3(0.),vec3(1.));}
 float hash(vec2 p){
@@ -175,7 +202,7 @@ float hash(vec2 p){
 }
 float noise(vec2 p){
   vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1)),f.x),f.y);
+  return textureLod(lattice,(i+f+.5)*${1 / 256},0.).r;
 }
 float fbm(vec2 p){
   return .54*noise(p)+.266*noise(p*2.158+37.)+.132*noise(p*4.31)+.062*noise(p*8.65);

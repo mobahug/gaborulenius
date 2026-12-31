@@ -13,6 +13,7 @@ import {
 } from "three";
 import { random, smooth } from "../lib/math";
 import { type Frame } from "../scene/timeline";
+import { surgeGLSL } from "./breeze";
 import { commonGLSL, type Environment } from "./core";
 import { seaLighting } from "./sea";
 import { approach, interest, newPress } from "./observe";
@@ -123,7 +124,9 @@ export function coral(
     activation: { value: -6 },
     size: { value: 1 },
   };
-  const common = `
+  const common =
+    surgeGLSL +
+    `
     uniform float time,alpha,flow,charge,activation;
     attribute vec3 along;
     varying float energy;
@@ -136,6 +139,7 @@ export function coral(
       energy+=.874*exp(-wave*13.)+.153*charge*along.y;
       v.x+=d*(.046+.133*charge+.034*energy)*sin(v.y*2.7+time*.77+v.z*2.);
       v.z+=d*.023*sin(v.x*4.+time*.53);
+      v.xz+=d*vec2(.074,.038)*surge(modelMatrix[3].xz,time);
       return v;
     }`;
   const branchGeo = new BufferGeometry();

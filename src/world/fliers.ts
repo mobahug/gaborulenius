@@ -13,12 +13,13 @@ import { mix, mod, smooth } from "../lib/math";
 import { type Frame } from "../scene/timeline";
 import { commonGLSL, type Environment } from "./core";
 import { placeGLSL } from "./instances";
-import { flockMesh } from "./flock";
+import { flockMesh, fly } from "./flock";
 import { chitin, exoskeleton } from "./insect";
 import { Branches, surface } from "./mesh";
 import { approach, interest, newPress } from "./observe";
 import { waterLilies } from "./water-lilies";
 import { waterY } from "./route";
+import type { Ripple } from "./water-contact";
 
 function darner() {
   const shell = new Branches();
@@ -278,43 +279,63 @@ export function dragonflies(
   };
 }
 
+// The lower birds fish as they cross the near side of their circle. They
+// swing towards the visitor, touch the water once and climb away.
+const fishing = [5, 7];
+const strike = Math.PI / 2;
+function soar(i: number, time: number, out: Vector3) {
+  const trail = i >= 5;
+  const a =
+    time * (trail ? 0.192 : 0.148) +
+    (trail ? 3.11 : 1.281) +
+    0.096 * i +
+    0.049 * Math.sin(i * 3.411);
+  const spread = i % 2 ? -1 : 1;
+  out.set(
+    19.73 * Math.cos(a) - 1.174,
+    waterY +
+      (trail ? 2.447 : 5.443) +
+      0.76 * Math.sin(a * 5.261 + i) +
+      0.349 * spread * i,
+    -38.24 + 9.4 * Math.sin(a) + 0.549 * spread * i,
+  );
+  if (!fishing.includes(i)) return Infinity;
+  out.y = waterY + 2.9 + 0.4 * Math.sin(a * 3 + i);
+  const from = mod(a - strike + Math.PI, 2 * Math.PI) - Math.PI;
+  const dip = Math.exp(-((from / 0.21) ** 2));
+  out.y = mix(out.y, waterY + 0.07, dip);
+  out.z += 5.6 * Math.exp(-((from / 0.52) ** 2));
+  return from;
+}
+
 // A small flock over the headland at sundown. A raised wrist and longer
 // primary feathers give a readable outline against the last strip of sky.
-export function seabirds(scene: Scene, env: Environment) {
-  const flock = flockMesh(scene, env, 8, true);
+export function seabirds(scene: Scene, env: Environment, ripple?: Ripple) {
+  const flock = flockMesh(scene, env, 8, "coast");
   const object = new Object3D();
-  return ({ time }: Frame) => {
+  const passed = Array.from({ length: flock.count }, () => 0);
+  return ({ time, still }: Frame) => {
     for (let i = 0; i < flock.count; i++) {
-      const trail = i >= 5;
-      const a =
-        time * (trail ? 0.192 : 0.148) +
-        (trail ? 3.11 : 1.281) +
-        0.096 * i +
-        0.049 * Math.sin(i * 3.411);
-      const spread = i % 2 ? -1 : 1;
-      object.position.set(
-        19.73 * Math.cos(a) - 1.174,
-        waterY +
-          (trail ? 2.447 : 5.443) +
-          0.76 * Math.sin(a * 5.261 + i) +
-          0.349 * spread * i,
-        -38.24 + 9.4 * Math.sin(a) + 0.549 * spread * i,
+      let from = Infinity;
+      const climb = fly(
+        object,
+        (t, out) => {
+          const angle = soar(i, t, out);
+          if (t === time) from = angle;
+        },
+        time,
       );
+      if (!still && passed[i] < 0 && from >= 0 && from < 0.05)
+        ripple?.(object.position.x, object.position.z, time, 0.83);
+      passed[i] = from;
+      object.rotation.z += 0.06 * Math.sin(time * 0.57 + i);
       object.scale.setScalar(
-        (trail ? 1.079 : 1.34) + 0.232 * Math.sin(1.713 * i),
+        (i >= 5 ? 1.079 : 1.34) + 0.232 * Math.sin(1.713 * i),
       );
-      const vx = -19.73 * Math.sin(a),
-        vz = 9.4 * Math.cos(a);
-      const vy = 0.76 * 5.261 * Math.cos(a * 5.261 + i);
-      object.rotation.set(
-        -Math.atan2(vy, Math.hypot(vx, vz)),
-        Math.atan2(vx, vz),
-        0.273 * Math.cos(time * 0.57 + i),
-        "YXZ",
-      );
-      object.updateMatrix();
-      flock.setMatrixAt(i, object.matrix);
+      // A few lazy beats now and then in level flight.
+      const lazy = 0.09 * Math.sin(time * 0.61 + 2.4 * i);
+      flock.put(i, object, smooth(-0.06, 0.22, climb + lazy));
     }
-    flock.instanceMatrix.needsUpdate = true;
+    flock.commit();
   };
 }

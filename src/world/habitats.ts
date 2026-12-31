@@ -8,7 +8,7 @@ import { marineLife } from "./fauna";
 import { medusae } from "./jelly";
 import { caustics } from "./caustics";
 import { bubbles } from "./bubbles";
-import { motes, seaCurrent } from "./drift";
+import { fireflies, motes, seaCurrent } from "./drift";
 import { bakeReefLight, swimmerShadows } from "./reef-light";
 import type { Visibility } from "./instances";
 import { bands } from "./waterline";
@@ -17,6 +17,7 @@ import type { surfaceVisitors } from "./surfacing";
 import { birds } from "./birds";
 import { dragonflies, seabirds } from "./fliers";
 import { swifts } from "./swifts";
+import { macaws } from "./macaws";
 import { hangingGarden } from "./hanging";
 import { forest } from "./jungle";
 import { cascades } from "./falls";
@@ -107,6 +108,7 @@ export async function islands(
     const skimmers = dusk
       ? undefined
       : swifts(scene, env, camera, surface.ripple);
+    const pairs = dusk ? undefined : macaws(scene, env, camera);
     const ropes = dusk ? undefined : bridge(scene, env, res, garden);
     await yieldThread();
     const trees = forest(scene, env, res, camera, dusk, garden);
@@ -114,12 +116,13 @@ export async function islands(
       trees.litter && fallingLeaves(scene, trees.litter, env, camera, surface);
     const flyers = trees.sites
       ? birds(scene, env, res, camera, trees.sites)
-      : seabirds(scene, env);
+      : seabirds(scene, env, surface.ripple);
     let growth: Visibility | undefined;
     let light: () => void;
     if (dusk) scene.add(visitors.group);
     sky(scene, env, res, dusk);
     motes(scene, env);
+    if (dusk) fireflies(scene, env);
     return {
       scene,
       attach() {
@@ -140,6 +143,7 @@ export async function islands(
         flyers(f);
         if (dusk) visitors.update(f);
         skimmers?.(f);
+        pairs?.(f);
         // Share the current wake between floating leaves and the mirror.
         surface.update(camera, f);
         darters?.(f);

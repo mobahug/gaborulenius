@@ -3,10 +3,12 @@ import { clamp, mod, smooth } from "../lib/math";
 import type { Frame } from "../scene/timeline";
 import type { Environment } from "./core";
 import type { Specimen } from "./resources";
+import { strokePeriod } from "./fish-motion";
 import { shoal } from "./shoal";
 import { approach, interest, newPress } from "./observe";
 import { bands } from "./waterline";
 import type { Instances } from "./instances";
+import { surge } from "./breeze";
 import { channel } from "./sea";
 import { floor } from "./sand";
 
@@ -87,6 +89,7 @@ export function anemonePair(home: Bed, camera: PerspectiveCamera) {
     pitch: 0,
     bank: 0,
     stroke: phase + i,
+    effort: 0.7,
   }));
   const target = new Vector3(),
     velocity = new Vector3();
@@ -140,6 +143,10 @@ export function anemonePair(home: Bed, camera: PerspectiveCamera) {
         swim * ((i ? 0.114 : 0.271) + 0.068 * Math.sin(t * 0.774));
       target.x += 0.04 * Math.sin(1.26 * time + crown.x * 3.1 + crown.z * 1.59);
       target.z += 0.021 * Math.sin(0.516 * time + crown.y * 2);
+      // Carried by the same swell as the tentacles they shelter in.
+      const swell = 0.036 * surge(time, crown.x, crown.z);
+      target.x += swell;
+      target.z += 0.55 * swell;
       velocity.subVectors(target, fish.pos);
       // Limit the rate of the turn, including at a change of direction.
       if (dt > 0) {
@@ -162,8 +169,10 @@ export function anemonePair(home: Bed, camera: PerspectiveCamera) {
         fish.stroke = mod(
           fish.stroke +
             dt * (9.53 + 1.6 * i + 1.42 * Math.cos(t) + 11.52 * burst),
-          2 * Math.PI,
+          strokePeriod,
         );
+        // Waddle on the spot, then dart for the tentacles.
+        fish.effort = 0.66 + 0.13 * Math.cos(t) + 0.3 * burst;
       }
       fish.pos.copy(target);
     });
@@ -200,6 +209,7 @@ export function clownfish(
           mod(beds[index].phase + fish.side * 1.73, 6.28),
           fish.stroke,
           fish.bank,
+          fish.effort,
           f.time,
         );
       }

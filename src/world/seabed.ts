@@ -288,6 +288,7 @@ export function seabed(
     debris,
     shells,
     grazing,
+    sample,
     draw(p: number, wetEnd: number) {
       floorMesh.visible = p < 4.34;
       scatter(p < 3.82, wetEnd);

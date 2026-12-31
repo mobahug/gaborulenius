@@ -25,7 +25,7 @@ The website serves its optimized GLB models locally from `public/models`. The so
 | `dolphin.glb` | [Mint bottlenose dolphin](https://mint.gg/free-3d-models/bottlenose-dolphin) | 19,230 triangles. The Blender rig straightens the resting pose, then drives a stroke and glide with ten bones. The pod follows curved paths at individual speeds. |
 | `brain.glb` | [Mint brain coral](https://mint.gg/free-3d-models/brain-coral) | 3,890 and 536 triangles. Instanced colonies along the reef channel. |
 
-The manta ray, remora, water lilies, fruit fly, dragonflies, swifts, seabirds, sea fans, jellyfish and other procedural geometry are created in [the Three.js world](../src/world) at runtime. The morpho butterflies have separate upper and lower surfaces on four curved wings, a segmented body, eyes, legs and antennae.
+The manta ray, remora, water lilies, fruit fly, dragonflies, fireflies, swifts, flying macaws, seabirds, anthias, crabs, sea fans, jellyfish and other procedural geometry are created in [the Three.js world](../src/world) at runtime. The morpho butterflies have separate upper and lower surfaces on four curved wings, a segmented body, eyes, legs and antennae.
 
 ### Behaviour and appearance references
 

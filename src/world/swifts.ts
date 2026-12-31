@@ -23,7 +23,7 @@ export function swifts(
     [0.117, -59.748, 7.64, 4.636, 2.569, -1.066, 0.047, 0.46],
     [-0.611, -57.666, 7.321, 4.163, 4.786, -1.116, 1.422, 2.867],
   ];
-  const flock = flockMesh(scene, env, routes.length, false);
+  const flock = flockMesh(scene, env, routes.length, "swift");
   const bird = new Object3D(),
     velocity = new Vector3();
   const alert = routes.map(() => 0);
@@ -55,8 +55,7 @@ export function swifts(
         "YXZ",
       );
       bird.scale.setScalar(0.43 + 0.081 * Math.sin(i * 3.841));
-      bird.updateMatrix();
-      flock.setMatrixAt(i, bird.matrix);
+      flock.put(i, bird, smooth(-0.25, 0.3, velocity.y));
       if (
         dt > 0 &&
         dt < 0.2 &&
@@ -68,7 +67,7 @@ export function swifts(
         ripple(x, z + rz, f.time, 0.497);
       }
     });
-    flock.instanceMatrix.needsUpdate = true;
+    flock.commit();
     last = f.time;
   };
 }

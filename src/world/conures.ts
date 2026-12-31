@@ -50,10 +50,8 @@ export function conures(
       group.add(body, feathers);
       group.scale.setScalar(size);
       scene.add(group);
-      const points = [
-        handrail(-1, 6.278 + 0.568 * i),
-        handrail(1, 11.86 - 0.713 * i),
-      ];
+      const along = [6.278 + 0.568 * i, 11.86 - 0.713 * i];
+      const points = [handrail(-1, along[0]), handrail(1, along[1])];
       for (const point of points) point.y += 0.036 + 0.348 * size;
       const arcs = [
         perchFlight(points[0], points[1], 0.643 - 0.127 * i),
@@ -65,6 +63,7 @@ export function conures(
         body,
         feathers,
         arcs,
+        along,
         phase: i * 4.183,
         duration: 1.381 - 0.123 * i,
         aware: 0,
@@ -73,6 +72,7 @@ export function conures(
     let home = 0,
       leave = -1,
       rest = 0,
+      bond = 0,
       seen = 0,
       last = 0;
     const direction = new Vector3();
@@ -108,10 +108,11 @@ export function conures(
       }
       if (launch) {
         leave = f.time;
+        bond = smooth(2.9, 5.3, f.time - rest);
         f.sound?.("takeoff", Math.min(1, Math.max(-1, pan)));
       }
       birds.forEach(
-        ({ group, arcs, body, feathers, phase, duration, aware }, i) => {
+        ({ group, arcs, along, body, feathers, phase, duration, aware }, i) => {
           const local = leave < 0 ? -1 : f.time - leave - i * 0.253;
           const u = Math.min(1, Math.max(0, (local - 0.134) / duration));
           const elapsed = local - 0.134;
@@ -125,6 +126,26 @@ export function conures(
             smooth(0, 0.084, local) * (1 - smooth(0.084, 0.153, local));
           const { pitch, bearing } = arcs[home](u, group.position);
           group.position.y -= crouch * 0.031;
+          // Once settled the pair sidles together along the rope. They take
+          // turns to preen each other until something catches their eye.
+          const age = leave < 0 ? f.time - rest : 0;
+          const partner = birds[1 - i];
+          const gap = partner.along[home] - along[home];
+          const together =
+            leave < 0
+              ? smooth(2.9, 5.3, age)
+              : bond * (1 - smooth(0, 0.35, f.time - leave));
+          const sidle = 0.27 * gap * together;
+          const side = home ? 1 : -1;
+          group.position
+            .add(handrail(side, along[home] + sidle))
+            .sub(handrail(side, along[home]));
+          const turn = Math.sin(0.71 * age - 3.8) * (i ? -1 : 1);
+          const preen =
+            smooth(5.3, 6.1, age) *
+            smooth(0.18, 0.52, turn) *
+            (1 - Math.max(aware, partner.aware));
+          const nibble = preen * Math.sin(f.time * 11.3 + phase);
           const distance = camera.position.z - group.position.z;
           group.visible = distance > -0.51;
           const t = f.time + phase;
@@ -136,17 +157,25 @@ export function conures(
           group.rotation.set(
             -0.65 * pitch * fly,
             mix(yaw, -facing + wrap, landed) + 0.074 * Math.sin(1.46 * t),
-            0.217 * Math.sin(6.283 * u) * fly + 0.014 * Math.sin(t * 2.7),
+            0.217 * Math.sin(6.283 * u) * fly +
+              0.014 * Math.sin(t * 2.7) -
+              side * Math.sign(gap) * (0.055 * together + 0.13 * preen),
             "YXZ",
           );
           body.position.z = -0.143 * (1 - fly);
           body.rotation.x =
-            0.718 * fly + 0.063 * crouch + 0.018 * Math.sin(t * 2.273);
+            0.718 * fly +
+            0.063 * crouch +
+            0.018 * Math.sin(t * 2.273) +
+            0.09 * preen +
+            0.028 * nibble;
           body.material.uniforms.beat.value = t;
           birdGaze(body.material.uniforms.gaze.value, t * 1.235, phase, aware);
           body.material.uniforms.blink.value = birdBlink(f.time, phase, local);
           body.material.uniforms.attention.value =
-            -Math.sign(group.position.x) * aware * (1 - fly);
+            -Math.sign(group.position.x) *
+            (aware - Math.sign(gap) * preen) *
+            (1 - fly);
           body.material.uniforms.flight.value = fly;
           feathers.visible = spread > 0.019;
           const uniform = feathers.material.uniforms;

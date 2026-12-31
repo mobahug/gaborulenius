@@ -170,6 +170,7 @@ export function feedingSchool(
         f.phase,
         9.183 * time + f.phase + turn * 5.073,
         f.side * turn * (1 - turn) * 2.65,
+        0.58 + 0.42 * turn + 0.14 * Math.sin(2.3 * time + 5 * f.phase),
         time,
         fade,
       );

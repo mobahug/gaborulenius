@@ -86,9 +86,6 @@ vec2 sampleContact(vec4 s,float key,float weight){
 }
 vec3 illumination(vec2 uv,float depth){
   vec2 stepSize=1./vec2(textureSize(shafts,0));
-  #ifndef WATER
-    stepSize*=.937;
-  #endif
   vec4 c=texture2D(shafts,uv);
   vec4 a=texture2D(shafts,uv+vec2(stepSize.x,0.));
   vec4 b=texture2D(shafts,uv-vec2(stepSize.x,0.));
@@ -97,13 +94,9 @@ vec3 illumination(vec2 uv,float depth){
   float key=depthKey(depth);
   vec2 contact=sampleContact(c,key,2.4)+sampleContact(a,key,1.)+sampleContact(b,key,1.)
                +sampleContact(f,key,1.)+sampleContact(g,key,1.);
-  #ifdef WATER
-    // Equal weights cancel the five sampling phases in scatter().
-    // Only the light field is integrated, never the animal's colour.
-    vec2 beam=(c.ra+a.ra+b.ra+f.ra+g.ra)*.2;
-  #else
-    vec2 beam=c.ra*.39+(a.ra+b.ra+f.ra+g.ra)*.1525;
-  #endif
+  // Equal weights cancel the five sampling phases in scatter().
+  // Only the light field is integrated, never the animal's colour.
+  vec2 beam=(c.ra+a.ra+b.ra+f.ra+g.ra)*.2;
   return vec3(beam.x,contact.x/(.25+contact.y),beam.y);
 }
 

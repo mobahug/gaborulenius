@@ -1,6 +1,7 @@
 import { coverFragment } from "./detail";
 import { DoubleSide, FrontSide, ShaderMaterial } from "three";
 import { commonGLSL, heightGLSL, type Environment } from "./core";
+import { surgeGLSL } from "./breeze";
 import { placeGLSL } from "./instances";
 import { seaLighting } from "./sea";
 
@@ -16,6 +17,7 @@ export function coralMaterial(env: Environment, kind: Species) {
     vertexShader:
       commonGLSL +
       placeGLSL +
+      surgeGLSL +
       `
     varying vec3 vW,vN,vShade,local;
     varying float cavity;
@@ -26,6 +28,16 @@ export function coralMaterial(env: Environment, kind: Species) {
       cavity=1.;
       #ifdef COLONY
         cavity=color.r;
+      #endif
+      #if defined(FAN)||defined(GRASS)||defined(ANEMONE)
+        // The swell bends all soft growth together. The smaller motions
+        // below keep neighbouring blades from moving as one sheet.
+        float swellAt=surge(v.xz,seconds)*position.y*position.y;
+        #ifdef ANEMONE
+          v.xz+=swellAt*vec2(.052,.03);
+        #else
+          v.xz+=swellAt*vec2(.105,.058);
+        #endif
       #endif
       #ifdef FAN
         vShade*=color;
@@ -40,7 +52,7 @@ export function coralMaterial(env: Environment, kind: Species) {
       #endif
       #if defined(GRASS)||defined(ANEMONE)
         float flow=sin(seconds*1.26+v.x*3.1+v.z*1.59);
-        v.x+=(.125*flow+.052*cos(seconds*.831-v.z*2.437))*position.y*position.y;
+        v.x+=(.082*flow+.052*cos(seconds*.831-v.z*2.437))*position.y*position.y;
         v.z+=.048*position.y*sin(seconds*.516+v.y*2.);
       #endif
       vW=v.xyz;vN=worldNormal(normal);
